@@ -261,7 +261,7 @@ textarea{resize:vertical;min-height:78px;line-height:1.65;}
 .log-week-body { display: none; padding: 16px; background: #fafbfc; }
 .log-week-group.open .log-week-body { display: flex; flex-direction: column; gap: 12px; }
 
-/* ================= 筛选胶囊 (用于抗遗忘回顾) ================= */
+/* ================= 筛选胶囊 ================= */
 .filter-bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;}
 .fchip{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:8px 18px;font-size:14.5px;cursor:pointer;font-family:inherit;color:#475569;font-weight:700;transition:.15s;display:flex;align-items:center;gap:8px;}
 .fchip:hover{border-color:#c7d2fe;}
@@ -348,6 +348,34 @@ textarea{resize:vertical;min-height:78px;line-height:1.65;}
 .dk-gname{font-size:12px;color:#94a3b8;font-weight:700;margin-bottom:2px;}
 .dk-item{font-size:13px;line-height:1.7;color:#cbd5e1;padding-left:2px;}
 .dk-item.ok{color:#334155;}
+
+/* ================= 成长清单打卡 ================= */
+.growth-card{
+  display:flex;gap:14px;align-items:flex-start;background:#fff;border-radius:14px;
+  padding:16px 18px;margin-bottom:12px;box-shadow:0 1px 4px rgba(15,23,42,.07);
+  border-left:4px solid var(--gc,#10b981);transition:box-shadow .18s, transform .18s;
+}
+.growth-card:hover{box-shadow:0 6px 18px rgba(15,23,42,.1);}
+.growth-card.done{opacity:.68;}
+.growth-check{
+  width:26px;height:26px;flex:0 0 auto;border-radius:50%;border:2px solid #cbd5e1;
+  background:#fff;color:#fff;font-size:14px;font-weight:800;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;transition:.18s;margin-top:2px;
+  font-family:inherit;line-height:1;
+}
+.growth-check:hover{border-color:#10b981;transform:scale(1.06);}
+.growth-check.on{background:#10b981;border-color:#10b981;box-shadow:0 2px 8px rgba(16,185,129,.35);}
+.growth-main{flex:1;min-width:0;}
+.growth-title{font-size:15px;font-weight:800;color:#1e293b;line-height:1.5;word-break:break-word;}
+.growth-card.done .growth-title{text-decoration:line-through;text-decoration-color:#cbd5e1;color:#94a3b8;}
+.growth-desc{font-size:13.5px;color:#64748b;line-height:1.6;margin-top:4px;white-space:pre-wrap;word-break:break-word;}
+.growth-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;}
+.growth-actions{display:flex;gap:2px;flex-shrink:0;}
+.growth-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;}
+@media(max-width:520px){
+  .growth-card{padding:13px 14px;gap:11px;}
+  .growth-actions{flex-direction:column;}
+}
 </style>
 </head>
 <body>
@@ -361,6 +389,7 @@ textarea{resize:vertical;min-height:78px;line-height:1.65;}
     <nav class="nav" id="nav">
       <button class="nav-item active" data-tab="overview"><span class="ni-icon">🏠</span><span class="ni-text">总览</span></button>
       <button class="nav-item" data-tab="daily"><span class="ni-icon">✅</span><span class="ni-text">每日打卡</span></button>
+      <button class="nav-item" data-tab="growth"><span class="ni-icon">🌿</span><span class="ni-text">成长清单打卡</span></button>
       <button class="nav-item" data-tab="review_daily"><span class="ni-icon">📝</span><span class="ni-text">日复盘</span></button>
       <button class="nav-item" data-tab="review_weekly"><span class="ni-icon">🗓️</span><span class="ni-text">周复盘</span></button>
       <button class="nav-item" data-tab="review_monthly"><span class="ni-icon">📅</span><span class="ni-text">月复盘</span></button>
@@ -387,6 +416,7 @@ textarea{resize:vertical;min-height:78px;line-height:1.65;}
 
       <section class="tab-panel active" id="panel-overview"></section>
       <section class="tab-panel" id="panel-daily"></section>
+      <section class="tab-panel" id="panel-growth"></section>
       <section class="tab-panel" id="panel-review_daily"></section>
       <section class="tab-panel" id="panel-review_weekly"></section>
       <section class="tab-panel" id="panel-review_monthly"></section>
@@ -449,9 +479,13 @@ const fmtTs = ts => {
   const d = new Date(ts);
   return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+const tsToDate = ts => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+};
 
 /* =========================================================
-   清单数据（维度 → 子类 → 具体事项）
+   清单数据：每日打卡（维度 → 子类 → 具体事项）
    ========================================================= */
 const SECTIONS_BASE = [
   {
@@ -569,10 +603,250 @@ const SECTIONS_BASE = [
   }
 ];
 
-/* 运行时清单（会合并用户新建的事务和自定义维度） */
+/* =========================================================
+   清单数据：成长清单打卡（2027 年度成长清单 10 大分类）
+   ========================================================= */
+const GROWTH_SECTIONS_BASE = [
+  {
+    id:'g1', icon:'📚', color:'#4f46e5', name:'自我提升与学习', sub:'终身学习，拓宽认知与技能边界',
+    groups:[
+      { name:'年度行动清单', items:[
+        { id:'g1-1', t:'一年读完 12 本，每月一本，纸质和电子都算' },
+        { id:'g1-2', t:'读完一篇就写 200 字感想，输出倒逼输入' },
+        { id:'g1-3', t:'补一项硬技能：剪辑、PPT、Excel、写作' },
+        { id:'g1-4', t:'每天 10 分钟外语，坚持比强度重要' },
+        { id:'g1-5', t:'看 12 部高分纪录片，每月一部，拓宽认知边界' },
+        { id:'g1-6', t:'每月复盘一次：做成了什么、卡在哪、下次怎么做' },
+        { id:'g1-7', t:'随手把有用的东西存进一个笔记' },
+        { id:'g1-8', t:'看完一门免费网课并做笔记，学完立刻用一次' },
+        { id:'g1-9', t:'读一本认知类的书，比如《认知觉醒》，读完写下三条能用的方法' },
+        { id:'g1-10', t:'学一项生活技能：做饭、修东西、记账都算' },
+        { id:'g1-11', t:'学做 3 道拿手菜，能端上桌的那种' },
+        { id:'g1-12', t:'每年学一支新歌或一支舞，让身体也高兴' },
+        { id:'g1-13', t:'主动请教高手，遇到问题先问，别自己憋着' },
+        { id:'g1-14', t:'列一份“不再犯”清单，把今年犯过的错写下来' },
+        { id:'g1-15', t:'戒掉“收藏=学会”，学完立刻用一次' },
+        { id:'g1-16', t:'给明年的自己写一封信，年底拆开对比' }
+      ]}
+    ]
+  },
+  {
+    id:'g2', icon:'💗', color:'#ec4899', name:'关系与社交', sub:'建立健康、深度、滋养的人际连接',
+    groups:[
+      { name:'年度行动清单', items:[
+        { id:'g2-1', t:'每周和伴侣/好友有一次深度聊天' },
+        { id:'g2-2', t:'学会表达需求，而不是生闷气，不舒服就说出来' },
+        { id:'g2-3', t:'每月安排一次约会或见面，恋爱/闺蜜都算' },
+        { id:'g2-4', t:'戒掉“讨好型人格”，学会温柔但坚定地说“不”' },
+        { id:'g2-5', t:'给重要的人准备一次用心的礼物或惊喜' },
+        { id:'g2-6', t:'建立自己的“情绪急救清单”，难过时知道做什么' },
+        { id:'g2-7', t:'情绪上头时不做决定，想发的消息先存草稿' },
+        { id:'g2-8', t:'参加几次社交活动，认识几个同频的人' },
+        { id:'g2-9', t:'尝试一次“坦白局”，和信任的人聊聊真心话' },
+        { id:'g2-10', t:'戒掉拿自己和别人比较的习惯' },
+        { id:'g2-11', t:'给自己留独处时间，享受一个人的状态' },
+        { id:'g2-12', t:'退出让你焦虑的群，屏蔽负能量的朋友' },
+        { id:'g2-13', t:'每年至少见一次老朋友，主动约对方' },
+        { id:'g2-14', t:'给爸妈安排一次体检，比买礼物实在' },
+        { id:'g2-15', t:'恋爱里保留自己的节奏，不将就也不凑合' },
+        { id:'g2-16', t:'借出去的钱先想好，不能就别借' },
+        { id:'g2-17', t:'给重要的人写一封手写信，比转账有温度' }
+      ]}
+    ]
+  },
+  {
+    id:'g3', icon:'🌍', color:'#0ea5e9', name:'旅行与探索', sub:'去看见更大的世界，体验不同生活',
+    groups:[
+      { name:'年度行动清单', items:[
+        { id:'g3-1', t:'去一个没去过的城市旅行，哪怕只是周边' },
+        { id:'g3-2', t:'尝试一次独自旅行' },
+        { id:'g3-3', t:'坐一次绿皮火车或长途大巴，看沿途风景' },
+        { id:'g3-4', t:'尝试一次露营或住一次特色民宿，换一种睡法' },
+        { id:'g3-5', t:'去一次海边或山里，看日出或日落' },
+        { id:'g3-6', t:'拍一组有仪式感的旅行照片，每年记录当下的自己' },
+        { id:'g3-7', t:'尝试一次短途骑行/徒步/长线徒步' },
+        { id:'g3-8', t:'去一次夜市或集市，吃没吃过的小吃' },
+        { id:'g3-9', t:'尝试一次“微旅行”：半天时间，说走就走' },
+        { id:'g3-10', t:'在旅行中给未来的自己寄一张明信片' },
+        { id:'g3-11', t:'体验一次当地人的生活方式：菜市场/早茶/广场舞' },
+        { id:'g3-12', t:'旅行中主动和陌生人聊一次天' },
+        { id:'g3-13', t:'列一个“人生旅行清单”，至少完成 1 项' },
+        { id:'g3-14', t:'找一个小城古镇待两天，体验慢生活' },
+        { id:'g3-15', t:'体验一次新玩法：桨板、攀岩、滑雪' },
+        { id:'g3-16', t:'尝试一个人去看一场线下演出' },
+        { id:'g3-17', t:'挑战旅行时吃到的美食，回家学会做法' }
+      ]}
+    ]
+  },
+  {
+    id:'g4', icon:'🎯', color:'#f59e0b', name:'体验与挑战', sub:'突破舒适区，给生活增加新鲜感',
+    groups:[
+      { name:'年度行动清单', items:[
+        { id:'g4-1', t:'做一件一直想做但一直没做的事，先做再说' },
+        { id:'g4-2', t:'挑战一次“早起看日出”，凌晨起床出发' },
+        { id:'g4-3', t:'做一次志愿者或公益活动，让生活多一点连接' },
+        { id:'g4-4', t:'尝试一次手工 DIY：陶艺/编织/香薰/烘焙' },
+        { id:'g4-5', t:'挑战一周不点外卖，自己做饭' },
+        { id:'g4-6', t:'尝试一次“盲盒式”体验：随机选一个活动参加' },
+        { id:'g4-7', t:'去一次 livehouse 或看一场现场演出' },
+        { id:'g4-8', t:'尝试一次“数字排毒日”：全天不碰电子设备' },
+        { id:'g4-9', t:'学一项小魔术或小才艺，聚会时能露一手' },
+        { id:'g4-10', t:'尝试一次“早起写作”或“睡前手写”' },
+        { id:'g4-11', t:'体验一次“慢生活日”：不赶时间，慢慢做一件事' },
+        { id:'g4-12', t:'挑战一次把手机留在家里半天，只带钥匙和现金出门' },
+        { id:'g4-13', t:'体验一次骑行跨城，骑到隔壁城市吃顿饭再回来' },
+        { id:'g4-14', t:'对某个晚上的临时决定，说走就走' },
+        { id:'g4-15', t:'去一次本地庙会或民俗活动' },
+        { id:'g4-16', t:'尝试一次短途自驾，漫无目的出游' }
+      ]}
+    ]
+  },
+  {
+    id:'g5', icon:'👗', color:'#14b8a6', name:'形象与生活品质', sub:'打理外在形象，提升日常幸福感',
+    groups:[
+      { name:'年度行动清单', items:[
+        { id:'g5-1', t:'找到适合自己的发型和穿搭风格' },
+        { id:'g5-2', t:'整理衣柜，留下真正喜欢和常穿的衣服' },
+        { id:'g5-3', t:'学会一套日常淡妆或通勤妆，会收拾倒饬自己' },
+        { id:'g5-4', t:'每月给自己安排一次“独处约会”：咖啡/书店/电影' },
+        { id:'g5-5', t:'给房间做一次小改造：灯光/收纳/绿植；添一盏暖光灯' },
+        { id:'g5-6', t:'学会基础护肤知识，做好清洁、保湿、防晒' },
+        { id:'g5-7', t:'买一件“质感好”的单品，而不是十件便宜的' },
+        { id:'g5-8', t:'学会三道“仪式感早餐”，让一天有个好开头' },
+        { id:'g5-9', t:'每周一次泡澡，给自己放松' },
+        { id:'g5-10', t:'建立自己的“穿搭灵感相册”，戒掉“等瘦了再买衣服”，现在就好好穿' },
+        { id:'g5-11', t:'学会五个简单发型：盘发/编发/卷发' },
+        { id:'g5-12', t:'每季度做一次“生活品质小升级”：换牙刷/毛巾/枕头' },
+        { id:'g5-13', t:'学会断舍离，家里只留“让你心动”的东西' },
+        { id:'g5-14', t:'出门前照全身镜，只查肩线、裤脚、鞋面' },
+        { id:'g5-15', t:'常备粘毛滚，尤其养宠物的姐妹，很实用' },
+        { id:'g5-16', t:'保持头发清爽、衣服平整、气味干净' }
+      ]}
+    ]
+  },
+  {
+    id:'g6', icon:'🌿', color:'#10b981', name:'情绪与心理', sub:'看见并接纳情绪，构建强大内心',
+    groups:[
+      { name:'年度行动清单', items:[
+        { id:'g6-1', t:'建立一个“快乐清单”：10 件让自己开心的小事' },
+        { id:'g6-2', t:'戒掉睡前反刍，每天睡前想一件今天做得好的事' },
+        { id:'g6-3', t:'每天给自己 10 分钟“什么都不做”的时间' },
+        { id:'g6-4', t:'远离消耗型的人和长期贬低你的人' },
+        { id:'g6-5', t:'尝试写“情绪日记”，记录触发点' },
+        { id:'g6-6', t:'学会对自己说“没关系，下次再来”' },
+        { id:'g6-7', t:'允许自己难过，哭一场也算处理情绪' },
+        { id:'g6-8', t:'戒掉“必须完美”的心态，允许自己 60 分' },
+        { id:'g6-9', t:'学会一个放松方法：冥想/散步/听歌/泡脚' },
+        { id:'g6-10', t:'学会区分“我能控制的”和“我不能控制的”，练习课题分离' },
+        { id:'g6-11', t:'给自己设一个“焦虑暂停键”：焦虑时先做一件小事' },
+        { id:'g6-12', t:'培养一个“无用但快乐”的爱好' },
+        { id:'g6-13', t:'一件事只允许自己烦 5 分钟，到点就去做别的' },
+        { id:'g6-14', t:'练习说“我想要”“我不喜欢”，温柔但坚定' },
+        { id:'g6-15', t:'读一本心理类的书，学着不被评价绑住' }
+      ]}
+    ]
+  },
+  {
+    id:'g7', icon:'💼', color:'#8b5cf6', name:'职业与副业', sub:'精进专业能力，探索更多可能性',
+    groups:[
+      { name:'年度行动清单', items:[
+        { id:'g7-1', t:'更新一次简历，看看自己攒下了什么，整理能力和成果' },
+        { id:'g7-2', t:'主动争取一次展示自己的机会' },
+        { id:'g7-3', t:'学会一个能提高效率的办公工具' },
+        { id:'g7-4', t:'尝试番茄工作法提高专注力' },
+        { id:'g7-5', t:'尝试发展一个副业或兴趣变现，从“我会但别人不会”的事开始' },
+        { id:'g7-6', t:'整理自己的工作作品集或案例库，让能力看得见' },
+        { id:'g7-7', t:'参加一次行业交流或线上社群，每年认识几位新同行' },
+        { id:'g7-8', t:'给自己设一个“下班后不碰工作”的边界' },
+        { id:'g7-9', t:'尝试一次“假装自己是老板”的视角思考问题' },
+        { id:'g7-10', t:'给自己建一个“成就清单”，记录每个小进步' },
+        { id:'g7-11', t:'尝试一次跨部门/跨领域的合作或学习' },
+        { id:'g7-12', t:'把一项技能做到稀缺，别样样都只懂一点' },
+        { id:'g7-13', t:'不接超出能力的活，先评估再答应' },
+        { id:'g7-14', t:'涨薪主动谈，准备好数据再开口，学会拒绝职场 PUA' },
+        { id:'g7-15', t:'给自己设一个收入目标，写下来并拆到每个月' }
+      ]}
+    ]
+  },
+  {
+    id:'g8', icon:'💰', color:'#f97316', name:'攒钱与理财', sub:'建立财务安全感，让钱为你工作',
+    groups:[
+      { name:'年度行动清单', items:[
+        { id:'g8-1', t:'设立年度攒钱目标，写具体数字和日期，建议收入的 20%-30%' },
+        { id:'g8-2', t:'开一个“不动账户”，每月工资到账后固定转入' },
+        { id:'g8-3', t:'记账坚持 3 个月，每天记一笔，摸清消费画像' },
+        { id:'g8-4', t:'大额支出冷静 24 小时/3 天再决定，戒冲动消费' },
+        { id:'g8-5', t:'取消 3 个以上不常用的自动续费，一年能省好几百' },
+        { id:'g8-6', t:'尝试“365 天存钱法”或“52 周存钱法”，让存钱有点游戏感' },
+        { id:'g8-7', t:'整理闲置物品挂二手平台，回血也算赚' },
+        { id:'g8-8', t:'了解一种低风险理财方式并小额定投' },
+        { id:'g8-9', t:'建立应急基金：存够 3-6 个月生活费' },
+        { id:'g8-10', t:'减少外卖和奶茶频率，省下的钱单独存' },
+        { id:'g8-11', t:'逛超市前列清单，不买清单外的东西' },
+        { id:'g8-12', t:'尝试一次“极简月”' },
+        { id:'g8-13', t:'设一个“梦想基金”：旅行/大件，让存钱有盼头' },
+        { id:'g8-14', t:'不碰高息消费贷，不拿未来换现在' },
+        { id:'g8-15', t:'收入涨了先别升级生活，先把储蓄率提上去' }
+      ]}
+    ]
+  },
+  {
+    id:'g9', icon:'🏃', color:'#ef4444', name:'健身与健康', sub:'身体是长期的底盘，好好照顾自己',
+    groups:[
+      { name:'年度行动清单', items:[
+        { id:'g9-1', t:'每周运动 3 次，每次至少 20 分钟' },
+        { id:'g9-2', t:'每周 2 次力量训练，练肌肉比只做有氧更抗老' },
+        { id:'g9-3', t:'尝试一种没做过的运动：瑜伽/普拉提/攀岩/游泳/匹克球/飞盘' },
+        { id:'g9-4', t:'做一次全面体检，像宫颈、乳腺等定期查' },
+        { id:'g9-5', t:'补齐疫苗，流感、HPV 等' },
+        { id:'g9-6', t:'23 点前躺下，固定起床时间，周末赖床不超过 1 小时' },
+        { id:'g9-7', t:'睡前 1 小时放下手机，让脑子先安静下来' },
+        { id:'g9-8', t:'每天喝够 1500 ml 水，少量多次；早起先喝一杯温水' },
+        { id:'g9-9', t:'三餐规律吃，别靠外卖凑，也别跳早饭' },
+        { id:'g9-10', t:'每周吃够 5 种颜色深色蔬菜' },
+        { id:'g9-11', t:'学会看配料表' },
+        { id:'g9-12', t:'每天晒 10 分钟太阳，顺便补点维生素 D' },
+        { id:'g9-13', t:'久坐每 1 小时起身走动；每天拉伸 5 分钟，改善体态' },
+        { id:'g9-14', t:'设一个小目标：马甲线/翘臀，每月拍照对比' },
+        { id:'g9-15', t:'不舒服就去医院，别硬扛' },
+        { id:'g9-16', t:'戒掉跷二郎腿、低头玩手机' },
+        { id:'g9-17', t:'一年洗两次牙，牙周问题早治早省事' }
+      ]}
+    ]
+  },
+  {
+    id:'g10', icon:'🔄', color:'#6366f1', name:'习惯养成与自律', sub:'用微小习惯，塑造有序自律的生活',
+    groups:[
+      { name:'年度行动清单', items:[
+        { id:'g10-1', t:'起床后 20 分钟不碰手机，先拉开窗帘晒 10 分钟太阳' },
+        { id:'g10-2', t:'用“5 分钟启动法”开始任务，戒掉“明天再说”' },
+        { id:'g10-3', t:'养成“东西用完放回原位”的习惯' },
+        { id:'g10-4', t:'每天 2 分钟整理桌面/包包' },
+        { id:'g10-5', t:'提前一晚备好衣服、早饭、包' },
+        { id:'g10-6', t:'手机开专注模式，给短视频设 15 分钟限额' },
+        { id:'g10-7', t:'养成“先做最难的事”的工作习惯' },
+        { id:'g10-8', t:'戒掉囤积癖：每买一件新东西，处理一件旧的' },
+        { id:'g10-9', t:'每周给家人打一次电话或视频，哪怕只聊五分钟' },
+        { id:'g10-10', t:'随手记录灵感和待办' },
+        { id:'g10-11', t:'戒掉抱怨，遇到问题先想“怎么解决”' },
+        { id:'g10-12', t:'每天对自己说一句具体的肯定的话' },
+        { id:'g10-13', t:'每月做一次减法，如清理冰箱和过期物品' },
+        { id:'g10-14', t:'戒掉“等准备好了再开始”，先做再说' },
+        { id:'g10-15', t:'每天留 10 分钟什么都不做，发呆也算休息' },
+        { id:'g10-16', t:'每周整理一次房间，环境有序，心不容易乱' }
+      ]}
+    ]
+  }
+];
+
+/* 运行时清单 */
 let SECTIONS = [];
 let ALL_ITEMS = [];
 let TOTAL = 0;
+
+let GROWTH_SECTIONS = [];
+let ALL_GROWTH_ITEMS = [];
+let GROWTH_TOTAL = 0;
 
 const QUOTES = [
   '别用忙碌感动自己，问一句：今天比昨天多了什么？',
@@ -590,6 +864,7 @@ const QUOTES = [
 const TITLES = {
   overview:'🏠 总览',
   daily:'✅ 每日打卡',
+  growth:'🌿 成长清单打卡',
   review_daily:'📝 日复盘',
   review_weekly:'🗓️ 周复盘',
   review_monthly:'📅 月复盘',
@@ -609,6 +884,8 @@ function emptyState(){
   return {
     days:{}, collapsed:{}, recalls:[],
     customTasks:[], customSections:[],
+    growthChecks:{}, growthDays:{}, growthCollapsed:{}, growthCustomTasks:[], growthCustomSections:[],
+    growthList:[],
     reviews:{ daily:{}, weekly:{}, monthly:{}, yearly:{} }
   };
 }
@@ -627,8 +904,28 @@ function load(){
     else p.recalls.forEach(item => { if(!item.type) item.type = 'daily'; });
     if(!Array.isArray(p.customTasks)) p.customTasks = [];
     if(!Array.isArray(p.customSections)) p.customSections = [];
+    if(!p.growthChecks || typeof p.growthChecks !== 'object') p.growthChecks = {};
+    if(!p.growthDays || typeof p.growthDays !== 'object') p.growthDays = {};
+    if(!p.growthCollapsed || typeof p.growthCollapsed !== 'object') p.growthCollapsed = {};
+    if(!Array.isArray(p.growthCustomTasks)) p.growthCustomTasks = [];
+    if(!Array.isArray(p.growthCustomSections)) p.growthCustomSections = [];
+    if(!Array.isArray(p.growthList)) p.growthList = [];
     if(!p.reviews || typeof p.reviews !== 'object') p.reviews = { daily:{}, weekly:{}, monthly:{}, yearly:{} };
     ['daily','weekly','monthly','yearly'].forEach(k => { if(!p.reviews[k] || typeof p.reviews[k] !== 'object') p.reviews[k] = {}; });
+
+    /* 旧版成长清单：把 growthChecks 的时间戳迁移为按天记录 growthDays */
+    if(p.growthChecks && typeof p.growthChecks === 'object'){
+      Object.keys(p.growthChecks).forEach(id => {
+        const ts = p.growthChecks[id];
+        if(typeof ts === 'number' && ts > 0){
+          const d = tsToDate(ts);
+          if(!p.growthDays[d]) p.growthDays[d] = {};
+          p.growthDays[d][id] = true;
+        }
+      });
+      p.growthChecks = {};
+    }
+
     return p;
   }catch(e){
     return emptyState();
@@ -638,21 +935,19 @@ function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){ console.warn('保存失败', e); }
 }
 
-/* 创建自定义维度 */
-/* 自定义维度图标池（新建/编辑时随机显示） */
+/* 自定义维度图标池 */
 const SEC_ICON_POOL = ['📌','🎯','💡','🔥','🌱','🧩','🎨','📖','🏃','🧘','💰','🗣️','🧠','⏰','🎵','✈️','🍎','💪','📷','🛠️','🌟','📝','🔍','🎓','🏆','🧪','🌍','🎁','⚡','🧭'];
 function randomSecIcon(exclude){
   const pool = SEC_ICON_POOL.filter(i => i !== exclude);
   return pool[Math.floor(Math.random() * pool.length)] || '📌';
 }
+const COLOR_PALETTE = ['#4f46e5','#0ea5e9','#f59e0b','#10b981','#8b5cf6','#ec4899','#ef4444','#14b8a6','#f97316','#6366f1'];
 
-/* 创建自定义维度 */
 function createCustomSection(name){
-  const palette = ['#4f46e5','#0ea5e9','#f59e0b','#10b981','#8b5cf6','#ec4899','#ef4444','#14b8a6','#f97316','#6366f1'];
-  const color = palette[(state.customSections || []).length % palette.length];
+  const color = COLOR_PALETTE[(state.customSections || []).length % COLOR_PALETTE.length];
   const sec = {
     id: 'cs-' + Date.now().toString(36) + Math.random().toString(36).slice(2,5),
-    icon: randomSecIcon(),          // ← 随机图标
+    icon: randomSecIcon(),
     color: color,
     name: name,
     sub: '自定义维度'
@@ -662,9 +957,21 @@ function createCustomSection(name){
   return sec;
 }
 
-/* 根据 state.customSections 与 state.customTasks 重建可渲染清单
-   每个自定义事务 = 一个分组（事务标题为分组名，事务内容为复选框文字）
-*/
+function createCustomGrowthSection(name){
+  const color = COLOR_PALETTE[((state.growthCustomSections || []).length + 5) % COLOR_PALETTE.length];
+  const sec = {
+    id: 'gcs-' + Date.now().toString(36) + Math.random().toString(36).slice(2,5),
+    icon: randomSecIcon(),
+    color: color,
+    name: name,
+    sub: '自定义成长维度'
+  };
+  state.growthCustomSections = state.growthCustomSections || [];
+  state.growthCustomSections.push(sec);
+  return sec;
+}
+
+/* 重建每日打卡目录 */
 function rebuildCatalog(){
   const base = SECTIONS_BASE.map(s => Object.assign({}, s));
   const customs = (state.customSections || []).map(cs => ({
@@ -695,8 +1002,45 @@ function rebuildCatalog(){
   TOTAL = ALL_ITEMS.length;
 }
 
+/* 重建成长清单目录：把「年度行动清单」替换为「各标题 · 行动清单」 */
+function rebuildGrowthCatalog(){
+  const base = GROWTH_SECTIONS_BASE.map(s => Object.assign({}, s, {
+    groups: s.groups.map(g => Object.assign({}, g, {
+      name: g.name === '年度行动清单' ? `${s.name} · 行动清单` : g.name
+    }))
+  }));
+  const customs = (state.growthCustomSections || []).map(cs => ({
+    id: cs.id,
+    icon: cs.icon || '🌱',
+    color: cs.color || '#10b981',
+    name: cs.name,
+    sub: cs.sub || '自定义成长维度',
+    groups: []
+  }));
+  GROWTH_SECTIONS = base.concat(customs);
+
+  GROWTH_SECTIONS = GROWTH_SECTIONS.map(s => {
+    const tasks = (state.growthCustomTasks || []).filter(c => c.secId === s.id);
+    if(!tasks.length) return s;
+    const customGroups = tasks.map(c => ({
+      name: c.title || c.text || '自定义成长项',
+      customTaskId: c.id,
+      items: [{ id: c.id, t: c.text || c.title || '自定义成长项', custom: true }]
+    }));
+    return Object.assign({}, s, {
+      groups: s.groups.concat(customGroups)
+    });
+  });
+
+  ALL_GROWTH_ITEMS = [];
+  GROWTH_SECTIONS.forEach(s => s.groups.forEach(g => g.items.forEach(it => ALL_GROWTH_ITEMS.push(it))));
+  GROWTH_TOTAL = ALL_GROWTH_ITEMS.length;
+}
+
 function addToRecall(content, title, type) {
   const today = todayStr();
+  const exists = state.recalls.some(r => r.title === title && r.type === (type || 'daily') && !r.mastered);
+  if(exists) return;
   state.recalls.push({
     id: Math.random().toString(36).slice(2, 10),
     content: content,
@@ -737,6 +1081,55 @@ function secDone(date, sec){
 function secTotal(sec){
   return sec.groups.reduce((a,g) => a + g.items.length, 0);
 }
+
+/* ===== 成长清单：按天打卡 ===== */
+function growthDay(date){
+  if(!state.growthDays) state.growthDays = {};
+  if(!state.growthDays[date]) state.growthDays[date] = {};
+  return state.growthDays[date];
+}
+function peekGrowthDay(date){
+  return (state.growthDays && state.growthDays[date]) || {};
+}
+function growthDoneOn(date){
+  const checks = peekGrowthDay(date);
+  let n = 0;
+  ALL_GROWTH_ITEMS.forEach(it => { if(checks[it.id]) n++; });
+  return n;
+}
+function growthSecDoneOn(date, sec){
+  const checks = peekGrowthDay(date);
+  let n = 0;
+  sec.groups.forEach(g => g.items.forEach(it => { if(checks[it.id]) n++; }));
+  return n;
+}
+
+/* 总览看板：统计「至少完成过一次」的成长项（年度清单视角） */
+function growthEverIds(){
+  const seen = new Set();
+  const days = state.growthDays || {};
+  Object.keys(days).forEach(d => {
+    const m = days[d] || {};
+    Object.keys(m).forEach(id => { if(m[id]) seen.add(id); });
+  });
+  return seen;
+}
+function growthSecDone(sec){
+  const seen = growthEverIds();
+  let n = 0;
+  sec.groups.forEach(g => g.items.forEach(it => { if(seen.has(it.id)) n++; }));
+  return n;
+}
+function growthSecTotal(sec){
+  return sec.groups.reduce((a,g) => a + g.items.length, 0);
+}
+function growthTotalDone(){
+  const seen = growthEverIds();
+  let n = 0;
+  ALL_GROWTH_ITEMS.forEach(it => { if(seen.has(it.id)) n++; });
+  return n;
+}
+
 function calcStreak(){
   let count = 0;
   const d = new Date();
@@ -759,6 +1152,7 @@ function weekTotal(monday){
 /* =========================================================
    状态
    ========================================================= */
+let curTab = 'overview';
 let curDate = todayStr();
 let curReviewWeek = getMonday(todayStr());
 let curReviewMonth = todayStr().slice(0, 7);
@@ -767,6 +1161,10 @@ let curHistoryWeek = getMonday(todayStr());
 let recallFilter = 'all';
 let dailyFilter = 'all';   // 'all' | 'todo' | 'done'
 let dailyView = 'check';   // 'check' | 'record'
+let growthFilter = 'all';  // 'all' | 'todo' | 'done'
+let growthView = 'check';  // 'check' | 'record'
+let curGrowthWeek = getMonday(todayStr());
+let curGrowthDate = todayStr();
 let toastTimer = null;
 
 /* =========================================================
@@ -794,7 +1192,7 @@ function closeModal(){
 window.closeModal = closeModal;
 
 /* =========================================================
-   渲染：总览
+   渲染：总览（含成长清单打卡）
    ========================================================= */
 function renderOverview(){
   const today = todayStr();
@@ -804,19 +1202,11 @@ function renderOverview(){
   const offset = C * (1 - pct);
   const streak = calcStreak();
   const totalDays = calcTotalDays();
-  const pomo = peekDay(today).pomo;
+  const gDone = growthTotalDone();
 
-  let current7Days = 0;
-  for(let i=0; i<7; i++){
-    if(dayDone(addDays(today, -i)) > 0) current7Days++;
-  }
-  let prev7Days = 0;
-  for(let i=7; i<14; i++){
-    if(dayDone(addDays(today, -i)) > 0) prev7Days++;
-  }
-  const diff = current7Days - prev7Days;
-  const diffText = diff > 0 ? `+${diff} 天` : (diff < 0 ? `${diff} 天` : '持平');
-  const diffColor = diff > 0 ? '#059669' : (diff < 0 ? '#dc2626' : '#64748b');
+  const gPct = GROWTH_TOTAL ? gDone / GROWTH_TOTAL : 0;
+  const gC = 2 * Math.PI * 52;
+  const gOffset = gC * (1 - gPct);
 
   const secRows = SECTIONS.map(s => {
     const t = secTotal(s);
@@ -824,6 +1214,17 @@ function renderOverview(){
     const p = t ? Math.round(d / t * 100) : 0;
     return `<div style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:6px 8px;border-radius:8px;transition:background .2s;" class="hover-row" data-act="jump-to-sec" data-sec="${s.id}">
       <span style="font-size:12.5px;font-weight:700;color:#475569;width:92px;flex:0 0 auto;">${esc(s.name)}</span>
+      <div class="mini-bar" style="flex:1;width:auto;"><div class="mini-fill" style="width:${p}%;background:${s.color};"></div></div>
+      <span style="font-size:12px;font-weight:800;color:${d === t ? '#15803d' : '#94a3b8'};min-width:34px;text-align:right;font-variant-numeric:tabular-nums;">${d}/${t}</span>
+    </div>`;
+  }).join('');
+
+  const growthSecRows = GROWTH_SECTIONS.map(s => {
+    const t = growthSecTotal(s);
+    const d = growthSecDone(s);
+    const p = t ? Math.round(d / t * 100) : 0;
+    return `<div style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:6px 8px;border-radius:8px;transition:background .2s;" class="hover-row" data-act="jump-to-gsec" data-gsec="${s.id}">
+      <span style="font-size:12.5px;font-weight:700;color:#475569;width:110px;flex:0 0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(s.name)}</span>
       <div class="mini-bar" style="flex:1;width:auto;"><div class="mini-fill" style="width:${p}%;background:${s.color};"></div></div>
       <span style="font-size:12px;font-weight:800;color:${d === t ? '#15803d' : '#94a3b8'};min-width:34px;text-align:right;font-variant-numeric:tabular-nums;">${d}/${t}</span>
     </div>`;
@@ -857,8 +1258,13 @@ function renderOverview(){
 
   <div class="stat-grid">
     <div class="stat-card">
-      <div class="k">今日完成</div>
+      <div class="k">今日打卡完成</div>
       <div class="v">${done}<small> / ${TOTAL}</small></div>
+      <div class="d">${today}</div>
+    </div>
+    <div class="stat-card">
+      <div class="k">成长清单打卡完成</div>
+      <div class="v">${gDone}<small> / ${GROWTH_TOTAL}</small></div>
       <div class="d">${today}</div>
     </div>
     <div class="stat-card">
@@ -871,15 +1277,10 @@ function renderOverview(){
       <div class="v">${totalDays}<small> 天</small></div>
       <div class="d">有勾选即计入</div>
     </div>
-    <div class="stat-card">
-      <div class="k">打卡情况总结</div>
-      <div class="v">${current7Days}<small> 天</small></div>
-      <div class="d" style="color:${diffColor};">较上周 ${diffText}</div>
-    </div>
   </div>
 
   <div class="panel-card">
-    <h3>进度看板</h3>
+    <h3>每日打卡看板</h3>
     <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap;">
       <div class="ring-wrap">
         <svg class="ring" viewBox="0 0 120 120">
@@ -905,36 +1306,75 @@ function renderOverview(){
   </div>
 
   <div class="panel-card">
+    <h3>成长清单打卡看板</h3>
+    <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap;">
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 120 120">
+          <defs>
+            <linearGradient id="growthRingGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#10b981"/>
+              <stop offset="100%" stop-color="#0ea5e9"/>
+            </linearGradient>
+          </defs>
+          <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+          <circle class="ring-fg" cx="60" cy="60" r="52"
+            style="stroke:url(#growthRingGrad)"
+            stroke-dasharray="${gC.toFixed(2)}" stroke-dashoffset="${gOffset.toFixed(2)}"></circle>
+        </svg>
+        <div class="ring-center">
+          <b>${Math.round(gPct * 100)}%</b>
+          <span>${gDone} / ${GROWTH_TOTAL}</span>
+        </div>
+      </div>
+      <div style="flex:1;min-width:280px;display:grid;gap:6px;">
+        ${growthSecRows}
+      </div>
+    </div>
+  </div>
+
+  <div class="panel-card">
     <h3>近 7 天完成率</h3>
     <div class="week-chart">${weekCols}</div>
   </div>`;
 }
 
 /* =========================================================
-   渲染：每日打卡 —— 顶部操作按钮由 topbar 承载
+   顶部操作栏同步
    ========================================================= */
 function syncTopbarActions(){
   const box = document.getElementById('topbarActions');
   if(!box) return;
-  const active = document.querySelector('.nav-item.active');
-  const tab = active ? active.dataset.tab : '';
-  if(tab !== 'daily'){
+  if(curTab === 'daily'){
+    box.style.display = 'flex';
+    if(dailyView === 'record'){
+      box.innerHTML = `<button class="btn warn" data-act="toggle-record">回打卡界面</button>`;
+    } else {
+      box.innerHTML = `
+        <button class="btn primary" data-act="new-task">➕新建事务</button>
+        <button class="btn ok" data-act="toggle-filter">${dailyFilter === 'all' ? '看今日已打卡' : (dailyFilter === 'done' ? '看今日未打卡' : '看全部项')}</button>
+        <button class="btn info" data-act="toggle-record">看打卡记录</button>
+      `;
+    }
+  } else if(curTab === 'growth'){
+    box.style.display = 'flex';
+    if(growthView === 'record'){
+      box.innerHTML = `<button class="btn warn" data-act="toggle-growth-record">回打卡界面</button>`;
+    } else {
+      box.innerHTML = `
+        <button class="btn primary" data-act="new-growth-task">➕新建成长项</button>
+        <button class="btn ok" data-act="toggle-growth-filter">${growthFilter === 'all' ? '看已完成' : (growthFilter === 'done' ? '看未完成' : '看全部项')}</button>
+        <button class="btn info" data-act="toggle-growth-record">看打卡记录</button>
+      `;
+    }
+  } else {
     box.innerHTML = '';
     box.style.display = 'none';
-    return;
-  }
-  box.style.display = 'flex';
-  if(dailyView === 'record'){
-    box.innerHTML = `<button class="btn warn" data-act="toggle-record">回打卡界面</button>`;
-  } else {
-    box.innerHTML = `
-      <button class="btn primary" data-act="new-task">➕新建事务</button>
-      <button class="btn ok" data-act="toggle-filter">${dailyFilter === 'done' ? '看今日未打卡' : '看今日已打卡'}</button>
-      <button class="btn info" data-act="toggle-record">看打卡记录</button>
-    `;
   }
 }
 
+/* =========================================================
+   渲染：每日打卡
+   ========================================================= */
 function dailyTopBar(){
   if(dailyView === 'record'){
     return `<div class="page-intro">
@@ -953,9 +1393,6 @@ function dailyTopBar(){
   </div>`;
 }
 
-/* =========================================================
-   渲染：每日打卡
-   ========================================================= */
 function renderDaily(){
   const day = peekDay(curDate);
   const checks = day.checks;
@@ -999,16 +1436,16 @@ function renderDaily(){
           <div class="sec-title">${esc(s.name)}</div>
           <div class="sec-sub">${esc(s.sub)}</div>
         </div>
-		
         <div class="sec-progress">
           ${s.id.startsWith('cs-') ? `
             <span class="sec-actions">
               <button class="icon-btn" onclick="event.stopPropagation(); openEditSectionModal('${s.id}')" title="编辑维度">✏️</button>
               <button class="icon-btn danger" onclick="event.stopPropagation(); delCustomSection('${s.id}')" title="删除维度">🗑️</button>
             </span>` : ''}
+          <div class="mini-bar"><div class="mini-fill" data-fill="${s.id}" style="width:${p}%;"></div></div>
+          <span class="sec-frac${d === t ? ' full' : ''}" data-frac="${s.id}">${d}/${t}</span>
           <span class="chev">▾</span>
         </div>
-		
       </div>
       <div class="sec-body">${body}</div>
     </div>`;
@@ -1068,7 +1505,262 @@ function refreshDailyUI(){
 }
 
 /* =========================================================
-   渲染：打卡记录（周视图 · 颜色分段柱状图）
+   渲染：成长清单打卡（按天）
+   ========================================================= */
+function renderGrowth(){
+  const checks = peekGrowthDay(curGrowthDate);
+  const totalDone = growthDoneOn(curGrowthDate);
+  const isToday = curGrowthDate === todayStr();
+
+  let filterTip = '';
+  if(growthFilter === 'done') filterTip = ' 当前只显示<b>已完成</b>事项。';
+  else if(growthFilter === 'todo') filterTip = ' 当前只显示<b>未完成</b>事项。';
+  const dateTip = isToday ? '' : `当前查看的是 ${curGrowthDate}（可补记）。`;
+
+  const blocks = GROWTH_SECTIONS.map(s => {
+    const t = growthSecTotal(s);
+    const d = growthSecDoneOn(curGrowthDate, s);
+    const p = t ? Math.round(d / t * 100) : 0;
+    const collapsed = !!state.growthCollapsed[s.id];
+
+    const groups = s.groups.map(g => {
+      const items = g.items.filter(it => {
+        if(growthFilter === 'done') return !!checks[it.id];
+        if(growthFilter === 'todo') return !checks[it.id];
+        return true;
+      }).map(it => `
+        <label class="check">
+          <input type="checkbox" data-growth-id="${it.id}" ${checks[it.id] ? 'checked' : ''}>
+          <span class="txt">${esc(it.t)}</span>
+        </label>`).join('');
+      if(!items) return '';
+      const actions = g.customTaskId ? `<span class="group-actions">
+          <button class="icon-btn" data-act="edit-growth-task" data-id="${g.customTaskId}" title="编辑成长项">✏️</button>
+          <button class="icon-btn danger" data-act="del-growth-task" data-id="${g.customTaskId}" title="删除成长项">🗑️</button>
+        </span>` : '';
+      return `<div class="group"><div class="group-name">${esc(g.name)}${actions}</div>${items}</div>`;
+    }).join('');
+
+    let body = groups;
+    if(!body){
+      if(growthFilter === 'done') body = `<div class="group-empty">当前视图下，该维度这一天还没有已完成的事项。</div>`;
+      else if(growthFilter === 'todo') body = `<div class="group-empty">该维度这一天的事项已全部完成 🎉</div>`;
+      else body = `<div class="group-empty">暂无事项，可点击「新建成长项」添加。</div>`;
+    }
+
+    return `<div class="sec-block${collapsed ? ' collapsed' : ''}" id="gsec-${s.id}" data-gsec="${s.id}" style="--sc:${s.color};">
+      <div class="sec-head" data-gsec-head="${s.id}">
+        <span class="sec-icon">${s.icon}</span>
+        <div style="min-width:0;">
+          <div class="sec-title">${esc(s.name)}</div>
+          <div class="sec-sub">${esc(s.sub)}</div>
+        </div>
+        <div class="sec-progress">
+          ${s.id.startsWith('gcs-') ? `
+            <span class="sec-actions">
+              <button class="icon-btn" onclick="event.stopPropagation(); openEditGrowthSectionModal('${s.id}')" title="编辑维度">✏️</button>
+              <button class="icon-btn danger" onclick="event.stopPropagation(); delCustomGrowthSection('${s.id}')" title="删除维度">🗑️</button>
+            </span>` : ''}
+          <div class="mini-bar"><div class="mini-fill" data-gfill="${s.id}" style="width:${p}%;"></div></div>
+          <span class="sec-frac${d === t ? ' full' : ''}" data-gfrac="${s.id}">${d}/${t}</span>
+          <span class="chev">▾</span>
+        </div>
+      </div>
+      <div class="sec-body">${body}</div>
+    </div>`;
+  }).join('');
+
+  return `
+  <div class="page-intro">
+    <h3>🌿 年度成长清单</h3>
+    <p>把想体验、想改变、想突破的事逐项打卡完成。不是每一件都要做，可以根据自己的习惯爱好选择喜欢的做！${dateTip}${filterTip}</p>
+  </div>
+
+  <div class="panel-card" style="padding:14px 18px;">
+    <div class="day-bar">
+      <button class="btn ghost sm" data-act="prev-growth-day">◀ 前一天</button>
+      <input type="date" id="growthDayPicker" value="${curGrowthDate}">
+      <button class="btn ghost sm" data-act="next-growth-day">后一天 ▶</button>
+      <button class="btn ghost sm" data-act="growth-today">回到今天</button>
+      <span class="muted tiny" style="margin-left:auto;">
+        已完成 <b id="growthTotalText" style="color:#10b981;">${totalDone} / ${GROWTH_TOTAL}</b>
+      </span>
+    </div>
+    <div class="bar" style="margin-top:12px;">
+      <div class="bar-fill" id="growthTotalBar" style="width:${GROWTH_TOTAL ? totalDone / GROWTH_TOTAL * 100 : 0}%;background:linear-gradient(90deg,#10b981,#0ea5e9);"></div>
+    </div>
+  </div>
+
+  ${blocks}`;
+}
+
+function rerenderGrowthPanel(){
+  const pg = document.getElementById('panel-growth');
+  if(pg) pg.innerHTML = renderGrowthPanel();
+  syncTopbarActions();
+}
+
+function refreshGrowthUI(){
+  let totalDone = 0;
+
+  GROWTH_SECTIONS.forEach(s => {
+    const t = growthSecTotal(s);
+    const d = growthSecDoneOn(curGrowthDate, s);
+    totalDone += d;
+    const frac = document.querySelector(`[data-gfrac="${s.id}"]`);
+    if(frac){
+      frac.textContent = `${d}/${t}`;
+      frac.classList.toggle('full', d === t);
+    }
+    const fill = document.querySelector(`[data-gfill="${s.id}"]`);
+    if(fill) fill.style.width = (t ? d / t * 100 : 0) + '%';
+  });
+
+  const txt = $('#growthTotalText');
+  if(txt) txt.textContent = `${totalDone} / ${GROWTH_TOTAL}`;
+  const bar = $('#growthTotalBar');
+  if(bar) bar.style.width = (GROWTH_TOTAL ? totalDone / GROWTH_TOTAL * 100 : 0) + '%';
+}
+
+/* =========================================================
+   渲染：成长清单打卡记录（周视图）
+   ========================================================= */
+function growthDayDone(dateStr){
+  const checks = peekGrowthDay(dateStr);
+  let n = 0;
+  ALL_GROWTH_ITEMS.forEach(it => { if(checks[it.id]) n++; });
+  return n;
+}
+
+function growthWeekTotal(monday){
+  let sum = 0;
+  for(let i=0;i<7;i++) sum += growthDayDone(addDays(monday, i));
+  return sum;
+}
+
+function renderGrowthHistory(){
+  const monday = curGrowthWeek;
+  const sunday = addDays(monday, 6);
+  const prevMonday = addDays(monday, -7);
+  const thisTotal = growthWeekTotal(monday);
+  const prevTotal = growthWeekTotal(prevMonday);
+  const diff = thisTotal - prevTotal;
+  const diffText = diff > 0 ? `+${diff}` : (diff < 0 ? `${diff}` : '持平');
+  const diffColor = diff > 0 ? '#059669' : (diff < 0 ? '#dc2626' : '#64748b');
+
+  let maxDay = 1;
+  for(let i=0;i<7;i++) maxDay = Math.max(maxDay, growthDayDone(addDays(monday, i)));
+
+  const wNames = ['周一','周二','周三','周四','周五','周六','周日'];
+  const BAR_H = 130;
+  let chartCols = '';
+  for(let i=0;i<7;i++){
+    const d = addDays(monday, i);
+    const checks = peekGrowthDay(d);
+    const segs = [];
+    GROWTH_SECTIONS.forEach(s => {
+      let cnt = 0;
+      s.groups.forEach(g => g.items.forEach(it => {
+        if(checks[it.id]) cnt++;
+      }));
+      if(cnt > 0) segs.push({ color: s.color, cnt });
+    });
+    const total = growthDayDone(d);
+    const isToday = d === todayStr();
+    const segHtml = segs.map(sg => {
+      const h = sg.cnt / maxDay * BAR_H;
+      return `<div class="wh-seg" style="height:${h.toFixed(1)}px;background:${sg.color};"></div>`;
+    }).join('');
+    chartCols += `<div class="wh-col${isToday ? ' today' : ''}">
+      <div class="wh-bar" data-act="goto-growth-day" data-date="${d}" title="${d} · 完成 ${total} 项">
+        <div class="wh-stack">${segHtml}</div>
+      </div>
+      <div class="wh-count">${total}</div>
+      <span class="wh-date">${d.slice(5)}</span>
+      <span class="wh-wd">${wNames[i]}</span>
+    </div>`;
+  }
+
+  let details = '';
+  for(let i=0;i<7;i++){
+    const d = addDays(monday, i);
+    const checks = peekGrowthDay(d);
+    const items = [];
+    GROWTH_SECTIONS.forEach(s => s.groups.forEach(g => g.items.forEach(it => {
+      if(checks[it.id]) items.push({ text: it.t, color: s.color });
+    })));
+    if(!items.length) continue;
+    const dt = parseDate(d);
+    details += `<div class="hist-card">
+      <div class="hc-head">
+        <div class="hc-title" style="display:flex;align-items:center;gap:8px;">
+          <span>📅 ${fmtCNFull(d)}</span>
+          <span style="font-size:13px;color:#64748b;font-weight:normal;">星期${WEEK_CN[dt.getDay()]}</span>
+        </div>
+        <div class="hc-actions">
+          <button class="icon-btn" data-act="goto-growth-day" data-date="${d}" title="编辑打卡">✏️</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+        ${items.map(it => `<span style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;background:#fff;border:1px solid #e2e8f0;border-radius:99px;padding:3px 11px;color:#334155;"><i style="width:8px;height:8px;border-radius:50%;background:${it.color};display:inline-block;flex-shrink:0;"></i>${esc(it.text)}</span>`).join('')}
+      </div>
+    </div>`;
+  }
+  if(!details) details = `<div class="empty" style="box-shadow:none;border:1px dashed #cbd5e1;">这一周还没有完成记录。</div>`;
+
+  return `
+  <div class="page-intro">
+    <h3>📋 成长清单打卡记录 · 周视图</h3>
+    <p>按周统计完成项数量，柱状图按维度颜色分段堆叠。点击柱子可跳转编辑当天打卡。</p>
+  </div>
+
+  <div class="panel-card" style="padding:14px 18px;">
+    <div class="day-bar">
+      <button class="btn ghost sm" data-act="prev-growth-week">◀ 上一周</button>
+      <span style="font-weight:800;font-size:14px;">${fmtCNFull(monday)} — ${fmtCNFull(sunday)}</span>
+      <button class="btn ghost sm" data-act="next-growth-week">下一周 ▶</button>
+      <button class="btn ghost sm" data-act="this-growth-week">回到本周</button>
+    </div>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="k">本周完成</div>
+      <div class="v">${thisTotal}</div>
+      <div class="d">${monday} — ${sunday}</div>
+    </div>
+    <div class="stat-card">
+      <div class="k">上周完成</div>
+      <div class="v">${prevTotal}</div>
+      <div class="d">${prevMonday} 起的一周</div>
+    </div>
+    <div class="stat-card">
+      <div class="k">与上周对比</div>
+      <div class="v" style="color:${diffColor};">${diffText}</div>
+      <div class="d">${diff > 0 ? '进步了 🎉' : (diff < 0 ? '需要加油' : '保持节奏')}</div>
+    </div>
+  </div>
+
+  <div class="panel-card">
+    <h3>📊 每日完成项数量（按维度颜色分段堆叠）</h3>
+    <div class="wh-chart">${chartCols}</div>
+    <div class="wh-legend">
+      ${GROWTH_SECTIONS.map(s => `<span class="wh-lg"><i style="background:${s.color};"></i>${esc(s.name)}</span>`).join('')}
+    </div>
+  </div>
+
+  <div class="panel-card">
+    <h3>📋 每日完成明细</h3>
+    ${details}
+  </div>`;
+}
+
+function renderGrowthPanel(){
+  return growthView === 'record' ? renderGrowthHistory() : renderGrowth();
+}
+
+/* =========================================================
+   渲染：打卡记录（每日 · 周视图 · 颜色分段柱状图）
    ========================================================= */
 function renderHistory(){
   const monday = curHistoryWeek;
@@ -1248,7 +1940,7 @@ function renderRecall(){
   return `
   <div class="page-intro">
     <h3>🧠 抗遗忘回顾 · 巩固记忆</h3>
-    <p>根据艾宾浩斯遗忘曲线，系统会列出所有<b>已到复习节点但尚未复述</b>的复习项（含历史逾期项，会一直累积，直到你完成复述）。每个复习节点独立成一条，点击“完成复述”确认你已巩固核心内容。</p>
+    <p>根据艾宾浩斯遗忘曲线，系统会列出所有<b>已到复习节点但尚未复述</b>的复习项（含历史逾期项，会一直累积，直到你完成复述）。</p>
   </div>
 
   <div class="filter-bar" id="recallFilterBar">
@@ -1280,637 +1972,311 @@ function renderReviewDaily(){
   if (dailyWeeks.length) {
     dailyHistHtml = dailyWeeks.map(monday => {
       const sunday = addDays(monday, 6);
-      const days = groupedDaily[monday];
+      const dates = groupedDaily[monday];
+      const cards = dates.map(d => {
+        const r = state.reviews.daily[d] || {};
+        return `<div class="hist-card">
+          <div class="hc-head">
+            <div>
+              <div class="hc-title">📅 ${fmtCNFull(d)}</div>
+              <div class="hc-meta">${r.ts ? '保存于 ' + fmtTs(r.ts) : ''}</div>
+            </div>
+            <div class="hc-actions">
+              <button class="icon-btn" data-act="load-review-daily" data-date="${d}" title="载入编辑">✏️</button>
+              <button class="icon-btn danger" data-act="del-review-daily" data-date="${d}" title="删除">🗑️</button>
+            </div>
+          </div>
+          <div class="hc-kv">
+            ${r.harvest ? `<div class="k">今日收获</div><div class="hc-box">${esc(r.harvest)}</div>` : ''}
+            ${r.block ? `<div class="k">今日卡点</div><div class="hc-box">${esc(r.block)}</div>` : ''}
+            ${r.reason ? `<div class="k">未完成原因</div><div class="hc-box">${esc(r.reason)}</div>` : ''}
+          </div>
+        </div>`;
+      }).join('');
       return `<div class="log-week-group open">
-        <div class="log-week-head" onclick="this.parentNode.classList.toggle('open')">
-          <div><span class="arrow">▼</span> ${fmtCNFull(monday)} — ${fmtCNFull(sunday)}</div>
-          <span style="font-size:13.5px;color:#64748b;font-weight:500;">共 ${days.length} 天复盘</span>
+        <div class="log-week-head">
+          <span><span class="arrow">▾</span>${fmtCNFull(monday)} — ${fmtCNFull(sunday)}</span>
+          <span class="tag gray">${dates.length} 篇</span>
         </div>
-        <div class="log-week-body">
-          ${days.map(k => {
-            const r = state.reviews.daily[k];
-            const dt = parseDate(k);
-            return `<div class="hist-card" style="margin-bottom:0;">
-              <div class="hc-head">
-                <div class="hc-title" style="display:flex;align-items:center;gap:8px;">
-                  <span>📅 ${fmtCNFull(k)}</span>
-                  <span style="font-size:13px;color:#64748b;font-weight:normal;">星期${WEEK_CN[dt.getDay()]}</span>
-                </div>
-                <div class="hc-actions">
-                  <button class="icon-btn" data-act="edit-review-history" data-type="daily" data-key="${k}" title="编辑">✏️</button>
-                  <button class="icon-btn danger" data-act="del-review-history" data-type="daily" data-key="${k}" title="删除">🗑️</button>
-                </div>
-              </div>
-              <div style="margin-top:8px;">
-                <button class="btn ghost sm" onclick="var detail=this.nextElementSibling; detail.style.display = detail.style.display === 'none' ? 'block' : 'none'; var arrow=this.innerText; this.innerText = arrow.includes('展开') ? '▼ 收起详情' : '► 展开查看详情';">► 展开查看详情</button>
-                <div class="hc-box" style="display:none; margin-top:8px;">
-                  ${r.achievement ? `<div style="margin-bottom:4px;"><b>今日成就：</b>${esc(r.achievement)}</div>` : ''}
-                  ${r.reflection ? `<div style="margin-bottom:4px;"><b>今日反思：</b>${esc(r.reflection)}</div>` : ''}
-                  ${r.gain ? `<div style="margin-bottom:4px;"><b>今日收获：</b>${esc(r.gain)}</div>` : ''}
-                  ${r.beauty ? `<div style="margin-bottom:4px;"><b>今日美好：</b>${esc(r.beauty)}</div>` : ''}
-                  ${r.gratitude ? `<div><b>今日感恩：</b>${esc(r.gratitude)}</div>` : ''}
-                </div>
-              </div>
-              <div class="hc-meta" style="margin-top:6px;font-size:11.5px;">记录于：${fmtTs(r.createdAt || Date.now())}</div>
-            </div>`;
-          }).join('')}
-        </div>
+        <div class="log-week-body">${cards}</div>
       </div>`;
     }).join('');
   } else {
-    dailyHistHtml = `<div class="empty" style="box-shadow:none;border:1px dashed #cbd5e1;">暂无日复盘记录。</div>`;
+    dailyHistHtml = `<div class="empty" style="box-shadow:none;border:1px dashed #cbd5e1;">还没有日复盘记录。</div>`;
   }
 
   return `
   <div class="page-intro">
-    <h3>📝 日复盘 · 沉淀每一天</h3>
-    <p>回顾今天，理清现状，为明天做准备。保存后会自动加入抗遗忘回顾。</p>
+    <h3>📝 日复盘</h3>
+    <p>每天花 3 分钟，记录收获、卡点与原因。保存后会自动加入「抗遗忘回顾」，按遗忘曲线安排复习。</p>
   </div>
 
   <div class="panel-card" style="padding:14px 18px;">
     <div class="day-bar">
       <button class="btn ghost sm" data-act="prev-day">◀ 前一天</button>
-      <input type="date" id="reviewDailyDate" value="${curDate}">
+      <input type="date" id="reviewDayPicker" value="${curDate}">
       <button class="btn ghost sm" data-act="next-day">后一天 ▶</button>
       <button class="btn ghost sm" data-act="today">回到今天</button>
+      <span class="muted tiny" style="margin-left:auto;">${fmtCNFull(curDate)}</span>
     </div>
   </div>
 
   <div class="panel-card">
-    <h3>${curDate} 日复盘内容</h3>
-
     <div class="review-q">
-      <div class="rq-title">今日成就</div>
-      <textarea data-review-type="daily" data-review-key="achievement" placeholder="今天做了些什么？做这些事情分别花了多久？">${esc(rv.achievement || '')}</textarea>
+      <div class="rq-title">🌱 今日收获</div>
+      <textarea id="rv_daily_harvest" placeholder="今天学到了什么？做成了什么？">${esc(rv.harvest || '')}</textarea>
     </div>
     <div class="review-q">
-      <div class="rq-title">今日反思</div>
-      <textarea data-review-type="daily" data-review-key="reflection" placeholder="今天做了哪些不该做的事情？今天有哪些该做的事情没做？今天遇到了什么问题，问题根本是？今天在时间分配上，有什么可改进？">${esc(rv.reflection || '')}</textarea>
+      <div class="rq-title">🧱 今日卡点</div>
+      <textarea id="rv_daily_block" placeholder="哪里卡住了？遇到了什么问题？">${esc(rv.block || '')}</textarea>
     </div>
     <div class="review-q">
-      <div class="rq-title">今日收获</div>
-      <textarea data-review-type="daily" data-review-key="gain" placeholder="今天有哪些收获？今天有哪些感受或者启发？">${esc(rv.gain || '')}</textarea>
+      <div class="rq-title">🔍 未完成原因</div>
+      <textarea id="rv_daily_reason" placeholder="没做完的事，原因是什么？">${esc(rv.reason || '')}</textarea>
     </div>
-    <div class="review-q">
-      <div class="rq-title">今日美好</div>
-      <textarea data-review-type="daily" data-review-key="beauty" placeholder="今天遇到了什么美好的事情？">${esc(rv.beauty || '')}</textarea>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">
+      <button class="btn ghost" data-act="clear-review-daily">清空</button>
+      <button class="btn primary" data-act="save-review-daily">保存复盘</button>
     </div>
-    <div class="review-q">
-      <div class="rq-title">今日感恩</div>
-      <textarea data-review-type="daily" data-review-key="gratitude" placeholder="心怀感恩，会越来越幸运和富足。">${esc(rv.gratitude || '')}</textarea>
-    </div>
-  </div>
-
-  <div style="text-align:left; margin-bottom:16px;">
-    <button class="btn primary" data-act="save-review" data-type="daily">保存日复盘</button>
   </div>
 
   <div class="panel-card">
-    <h3>历史日复盘 <span class="tag gray">${histDates.length}</span></h3>
+    <h3>📚 历史日复盘</h3>
     ${dailyHistHtml}
   </div>`;
 }
 
 function renderReviewWeekly(){
-  const rv = state.reviews.weekly[curReviewWeek] || {};
-  const histWeeks = Object.keys(state.reviews.weekly).sort().reverse();
+  const key = curReviewWeek;
+  const rv = state.reviews.weekly[key] || {};
+  const histKeys = Object.keys(state.reviews.weekly).sort().reverse();
+  const monday = key;
+  const sunday = addDays(monday, 6);
 
-  const groupedWeekly = {};
-  histWeeks.forEach(k => {
-    const month = k.slice(0, 7);
-    if(!groupedWeekly[month]) groupedWeekly[month] = [];
-    groupedWeekly[month].push(k);
-  });
-  const weeklyMonths = Object.keys(groupedWeekly).sort().reverse();
-
-  let weeklyHistHtml = '';
-  if (weeklyMonths.length) {
-    weeklyHistHtml = weeklyMonths.map(month => {
-      const weeks = groupedWeekly[month];
-      return `<div class="log-week-group open">
-        <div class="log-week-head" onclick="this.parentNode.classList.toggle('open')">
-          <div><span class="arrow">▼</span> ${month.slice(0,4)}年${month.slice(5,7)}月</div>
-          <span style="font-size:13.5px;color:#64748b;font-weight:500;">共 ${weeks.length} 周复盘</span>
+  let histHtml = '';
+  if(histKeys.length){
+    histHtml = histKeys.map(k => {
+      const r = state.reviews.weekly[k] || {};
+      const sun = addDays(k, 6);
+      return `<div class="hist-card">
+        <div class="hc-head">
+          <div>
+            <div class="hc-title">🗓️ ${fmtCNFull(k)} — ${fmtCNFull(sun)}</div>
+            <div class="hc-meta">${r.ts ? '保存于 ' + fmtTs(r.ts) : ''}</div>
+          </div>
+          <div class="hc-actions">
+            <button class="icon-btn" data-act="load-review-weekly" data-key="${k}" title="载入编辑">✏️</button>
+            <button class="icon-btn danger" data-act="del-review-weekly" data-key="${k}" title="删除">🗑️</button>
+          </div>
         </div>
-        <div class="log-week-body">
-          ${weeks.map(k => {
-            const r = state.reviews.weekly[k];
-            return `<div class="hist-card" style="margin-bottom:0;">
-              <div class="hc-head">
-                <div class="hc-title" style="display:flex;align-items:center;gap:8px;">
-                  <span>📅 ${k} 起的一周</span>
-                </div>
-                <div class="hc-actions">
-                  <button class="icon-btn" data-act="edit-review-history" data-type="weekly" data-key="${k}" title="编辑">✏️</button>
-                  <button class="icon-btn danger" data-act="del-review-history" data-type="weekly" data-key="${k}" title="删除">🗑️</button>
-                </div>
-              </div>
-              <div style="margin-top:8px;">
-                <button class="btn ghost sm" onclick="var detail=this.nextElementSibling; detail.style.display = detail.style.display === 'none' ? 'block' : 'none'; var arrow=this.innerText; this.innerText = arrow.includes('展开') ? '▼ 收起详情' : '► 展开查看详情';">► 展开查看详情</button>
-                <div class="hc-box" style="display:none; margin-top:8px;">
-                  ${r.events ? `<div style="margin-bottom:4px;"><b>汇总事件：</b>${esc(r.events)}</div>` : ''}
-                  ${r.completion ? `<div style="margin-bottom:4px;"><b>计划完成情况：</b>${esc(r.completion)}</div>` : ''}
-                  ${r.reflection ? `<div style="margin-bottom:4px;"><b>本周反思：</b>${esc(r.reflection)}</div>` : ''}
-                  ${r.gain ? `<div style="margin-bottom:4px;"><b>复盘收获：</b>${esc(r.gain)}</div>` : ''}
-                  ${r.nextPlan ? `<div><b>下周计划：</b>${esc(r.nextPlan)}</div>` : ''}
-                </div>
-              </div>
-              <div class="hc-meta" style="margin-top:6px;font-size:11.5px;">记录于：${fmtTs(r.createdAt || Date.now())}</div>
-            </div>`;
-          }).join('')}
+        <div class="hc-kv">
+          ${r.progress ? `<div class="k">目标进度</div><div class="hc-box">${esc(r.progress)}</div>` : ''}
+          ${r.good ? `<div class="k">有效方法</div><div class="hc-box">${esc(r.good)}</div>` : ''}
+          ${r.bad ? `<div class="k">低效做法</div><div class="hc-box">${esc(r.bad)}</div>` : ''}
+          ${r.next ? `<div class="k">下周调整</div><div class="hc-box">${esc(r.next)}</div>` : ''}
         </div>
       </div>`;
     }).join('');
   } else {
-    weeklyHistHtml = `<div class="empty" style="box-shadow:none;border:1px dashed #cbd5e1;">暂无周复盘记录。</div>`;
+    histHtml = `<div class="empty" style="box-shadow:none;border:1px dashed #cbd5e1;">还没有周复盘记录。</div>`;
   }
 
   return `
   <div class="page-intro">
-    <h3>🗓️ 周复盘 · 承上启下</h3>
-    <p>汇总本周事件，评估计划完成情况，反思并制定下周计划。保存后自动加入抗遗忘。</p>
+    <h3>🗓️ 周复盘</h3>
+    <p>每周回顾目标进度与方法有效性，保存后自动加入抗遗忘回顾。</p>
   </div>
 
   <div class="panel-card" style="padding:14px 18px;">
     <div class="day-bar">
-      <label>选择所在周的任意一天：</label>
-      <input type="date" id="reviewWeeklyDate" value="${curReviewWeek}">
+      <button class="btn ghost sm" data-act="prev-review-week">◀ 上一周</button>
+      <input type="date" id="reviewWeekPicker" value="${curReviewWeek}">
+      <button class="btn ghost sm" data-act="next-review-week">下一周 ▶</button>
+      <button class="btn ghost sm" data-act="review-week-this">回到本周</button>
+      <span class="muted tiny" style="margin-left:auto;">${fmtCNFull(monday)} — ${fmtCNFull(sunday)}</span>
     </div>
   </div>
 
   <div class="panel-card">
-    <h3>${curReviewWeek} 这一周</h3>
-
     <div class="review-q">
-      <div class="rq-title">汇总本周事件</div>
-      <textarea data-review-type="weekly" data-review-key="events" placeholder="这周发生了什么，完成了什么计划？这周有什么收获，取得什么结果？这周遇到了什么问题，进展怎样？这周见了什么重要的人，谈了什么？">${esc(rv.events || '')}</textarea>
+      <div class="rq-title">🎯 本周目标进度</div>
+      <textarea id="rv_weekly_progress" placeholder="本周目标完成了多少？关键进展是什么？">${esc(rv.progress || '')}</textarea>
     </div>
     <div class="review-q">
-      <div class="rq-title">计划完成情况</div>
-      <textarea data-review-type="weekly" data-review-key="completion" placeholder="工作交付了什么，任务还有什么没完成？这一周生活状态怎样，家庭氛围怎样？这周看了什么书，学到了什么？">${esc(rv.completion || '')}</textarea>
+      <div class="rq-title">✅ 哪些方法有效，继续保持？</div>
+      <textarea id="rv_weekly_good" placeholder="哪些做法带来了好结果？">${esc(rv.good || '')}</textarea>
     </div>
     <div class="review-q">
-      <div class="rq-title">本周反思</div>
-      <textarea data-review-type="weekly" data-review-key="reflection" placeholder="完成的任务有没有更好的完成方式？没完成的任务问题出在哪，怎么解决？">${esc(rv.reflection || '')}</textarea>
+      <div class="rq-title">❌ 哪些做法低效，果断舍弃？</div>
+      <textarea id="rv_weekly_bad" placeholder="哪些事花了时间却没效果？">${esc(rv.bad || '')}</textarea>
     </div>
     <div class="review-q">
-      <div class="rq-title">复盘收获</div>
-      <textarea data-review-type="weekly" data-review-key="gain" placeholder="发现什么问题，总结出什么经验？">${esc(rv.gain || '')}</textarea>
+      <div class="rq-title">🔧 下周如何优化调整？</div>
+      <textarea id="rv_weekly_next" placeholder="下一周要做的调整是什么？">${esc(rv.next || '')}</textarea>
     </div>
-    <div class="review-q">
-      <div class="rq-title">下周计划</div>
-      <textarea data-review-type="weekly" data-review-key="nextPlan" placeholder="合理规划时间，考虑生活工作平衡。">${esc(rv.nextPlan || '')}</textarea>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">
+      <button class="btn ghost" data-act="clear-review-weekly">清空</button>
+      <button class="btn primary" data-act="save-review-weekly">保存复盘</button>
     </div>
-  </div>
-
-  <div style="text-align:left; margin-bottom:16px;">
-    <button class="btn primary" data-act="save-review" data-type="weekly">保存周复盘</button>
   </div>
 
   <div class="panel-card">
-    <h3>历史周复盘 <span class="tag gray">${histWeeks.length}</span></h3>
-    ${weeklyHistHtml}
+    <h3>📚 历史周复盘</h3>
+    ${histHtml}
   </div>`;
 }
 
 function renderReviewMonthly(){
-  const rv = state.reviews.monthly[curReviewMonth] || {};
-  const histMonths = Object.keys(state.reviews.monthly).sort().reverse();
+  const key = curReviewMonth;
+  const rv = state.reviews.monthly[key] || {};
+  const histKeys = Object.keys(state.reviews.monthly).sort().reverse();
+  const [yy, mm] = key.split('-');
+  const monthLabel = `${yy}年${mm}月`;
 
-  const groupedMonthly = {};
-  histMonths.forEach(k => {
-    const year = k.slice(0, 4);
-    if(!groupedMonthly[year]) groupedMonthly[year] = [];
-    groupedMonthly[year].push(k);
-  });
-  const monthlyYears = Object.keys(groupedMonthly).sort().reverse();
-
-  let monthlyHistHtml = '';
-  if (monthlyYears.length) {
-    monthlyHistHtml = monthlyYears.map(year => {
-      const months = groupedMonthly[year];
-      return `<div class="log-week-group open">
-        <div class="log-week-head" onclick="this.parentNode.classList.toggle('open')">
-          <div><span class="arrow">▼</span> ${year} 年</div>
-          <span style="font-size:13.5px;color:#64748b;font-weight:500;">共 ${months.length} 月复盘</span>
+  let histHtml = '';
+  if(histKeys.length){
+    histHtml = histKeys.map(k => {
+      const r = state.reviews.monthly[k] || {};
+      const [y2, m2] = k.split('-');
+      return `<div class="hist-card">
+        <div class="hc-head">
+          <div>
+            <div class="hc-title">📅 ${y2}年${m2}月</div>
+            <div class="hc-meta">${r.ts ? '保存于 ' + fmtTs(r.ts) : ''}</div>
+          </div>
+          <div class="hc-actions">
+            <button class="icon-btn" data-act="load-review-monthly" data-key="${k}" title="载入编辑">✏️</button>
+            <button class="icon-btn danger" data-act="del-review-monthly" data-key="${k}" title="删除">🗑️</button>
+          </div>
         </div>
-        <div class="log-week-body">
-          ${months.map(k => {
-            const r = state.reviews.monthly[k];
-            return `<div class="hist-card" style="margin-bottom:0;">
-              <div class="hc-head">
-                <div class="hc-title" style="display:flex;align-items:center;gap:8px;">
-                  <span>📅 ${k}</span>
-                </div>
-                <div class="hc-actions">
-                  <button class="icon-btn" data-act="edit-review-history" data-type="monthly" data-key="${k}" title="编辑">✏️</button>
-                  <button class="icon-btn danger" data-act="del-review-history" data-type="monthly" data-key="${k}" title="删除">🗑️</button>
-                </div>
-              </div>
-              <div style="margin-top:8px;">
-                <button class="btn ghost sm" onclick="var detail=this.nextElementSibling; detail.style.display = detail.style.display === 'none' ? 'block' : 'none'; var arrow=this.innerText; this.innerText = arrow.includes('展开') ? '▼ 收起详情' : '► 展开查看详情';">► 展开查看详情</button>
-                <div class="hc-box" style="display:none; margin-top:8px;">
-                  ${r.bigEvents ? `<div style="margin-bottom:4px;"><b>月度大事件：</b>${esc(r.bigEvents)}</div>` : ''}
-                  ${r.completion ? `<div style="margin-bottom:4px;"><b>目标完成：</b>${esc(r.completion)}</div>` : ''}
-                  ${r.emotion ? `<div style="margin-bottom:4px;"><b>情绪状态：</b>${esc(r.emotion)}</div>` : ''}
-                  ${r.lesson ? `<div style="margin-bottom:4px;"><b>经验教训：</b>${esc(r.lesson)}</div>` : ''}
-                  ${r.satisfaction ? `<div style="margin-bottom:4px;"><b>满意度：</b>${esc(r.satisfaction)}</div>` : ''}
-                  ${r.newCognition ? `<div style="margin-bottom:4px;"><b>新认识：</b>${esc(r.newCognition)}</div>` : ''}
-                  ${r.nextGoal ? `<div><b>下月目标：</b>${esc(r.nextGoal)}</div>` : ''}
-                </div>
-              </div>
-              <div class="hc-meta" style="margin-top:6px;font-size:11.5px;">记录于：${fmtTs(r.createdAt || Date.now())}</div>
-            </div>`;
-          }).join('')}
+        <div class="hc-kv">
+          ${r.progress ? `<div class="k">目标进度</div><div class="hc-box">${esc(r.progress)}</div>` : ''}
+          ${r.effect ? `<div class="k">方法评估</div><div class="hc-box">${esc(r.effect)}</div>` : ''}
+          ${r.next ? `<div class="k">下月调整</div><div class="hc-box">${esc(r.next)}</div>` : ''}
         </div>
       </div>`;
     }).join('');
   } else {
-    monthlyHistHtml = `<div class="empty" style="box-shadow:none;border:1px dashed #cbd5e1;">暂无月复盘记录。</div>`;
+    histHtml = `<div class="empty" style="box-shadow:none;border:1px dashed #cbd5e1;">还没有月复盘记录。</div>`;
   }
 
   return `
   <div class="page-intro">
-    <h3>📅 月复盘 · 月度体检</h3>
-    <p>梳理月度大事件，对各方面进行满意度打分，并设定下月目标。保存后自动加入抗遗忘。</p>
+    <h3>📅 月复盘</h3>
+    <p>每月评估目标进度与方法有效性，为下个月定方向。</p>
   </div>
 
   <div class="panel-card" style="padding:14px 18px;">
     <div class="day-bar">
-      <label>选择月份：</label>
-      <input type="month" id="reviewMonthlyMonth" value="${curReviewMonth}">
+      <button class="btn ghost sm" data-act="prev-review-month">◀ 上一月</button>
+      <input type="month" id="reviewMonthPicker" value="${curReviewMonth}">
+      <button class="btn ghost sm" data-act="next-review-month">下一月 ▶</button>
+      <button class="btn ghost sm" data-act="review-month-this">回到本月</button>
+      <span class="muted tiny" style="margin-left:auto;">${monthLabel}</span>
     </div>
   </div>
 
   <div class="panel-card">
-    <h3>${curReviewMonth} 月度复盘</h3>
-
     <div class="review-q">
-      <div class="rq-title">梳理月度大事件</div>
-      <textarea data-review-type="monthly" data-review-key="bigEvents" placeholder="工作上有什么进展？家庭生活怎样？收入支出情况如何？健康锻炼有无坚持？最大挑战是什么？">${esc(rv.bigEvents || '')}</textarea>
+      <div class="rq-title">🎯 本月目标进度</div>
+      <textarea id="rv_monthly_progress" placeholder="本月目标完成情况如何？">${esc(rv.progress || '')}</textarea>
     </div>
     <div class="review-q">
-      <div class="rq-title">月目标完成情况</div>
-      <textarea data-review-type="monthly" data-review-key="completion" placeholder="这个月完成了多少目标，还有多少没有完成？">${esc(rv.completion || '')}</textarea>
+      <div class="rq-title">📊 方法有效性评估</div>
+      <textarea id="rv_monthly_effect" placeholder="哪些方法有效？哪些需要调整？">${esc(rv.effect || '')}</textarea>
     </div>
     <div class="review-q">
-      <div class="rq-title">幸福 / 沮丧事情</div>
-      <textarea data-review-type="monthly" data-review-key="emotion" placeholder="情绪管理状态怎样，为什么高兴和沮丧了？">${esc(rv.emotion || '')}</textarea>
+      <div class="rq-title">🔧 下月如何优化调整？</div>
+      <textarea id="rv_monthly_next" placeholder="下个月的重点和调整方向。">${esc(rv.next || '')}</textarea>
     </div>
-    <div class="review-q">
-      <div class="rq-title">吸取经验教训</div>
-      <textarea data-review-type="monthly" data-review-key="lesson" placeholder="通过复盘这个月的事情，总结出什么经验教训？">${esc(rv.lesson || '')}</textarea>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">
+      <button class="btn ghost" data-act="clear-review-monthly">清空</button>
+      <button class="btn primary" data-act="save-review-monthly">保存复盘</button>
     </div>
-    <div class="review-q">
-      <div class="rq-title">本月满意度打分</div>
-      <textarea data-review-type="monthly" data-review-key="satisfaction" placeholder="工作、家庭、健康、财务、人际、成长多维度评价。">${esc(rv.satisfaction || '')}</textarea>
-    </div>
-    <div class="review-q">
-      <div class="rq-title">对自己的新认识</div>
-      <textarea data-review-type="monthly" data-review-key="newCognition" placeholder="对自己有什么新发现，探索到什么，挖掘了什么潜力？">${esc(rv.newCognition || '')}</textarea>
-    </div>
-    <div class="review-q">
-      <div class="rq-title">下月目标</div>
-      <textarea data-review-type="monthly" data-review-key="nextGoal" placeholder="个人、事业、家庭、社会几方面下个月完成什么目标？">${esc(rv.nextGoal || '')}</textarea>
-    </div>
-  </div>
-
-  <div style="text-align:left; margin-bottom:16px;">
-    <button class="btn primary" data-act="save-review" data-type="monthly">保存月复盘</button>
   </div>
 
   <div class="panel-card">
-    <h3>历史月复盘 <span class="tag gray">${histMonths.length}</span></h3>
-    ${monthlyHistHtml}
+    <h3>📚 历史月复盘</h3>
+    ${histHtml}
   </div>`;
 }
 
 function renderReviewYearly(){
-  const rv = state.reviews.yearly[curReviewYear] || {};
-  const histYears = Object.keys(state.reviews.yearly).sort().reverse();
+  const key = curReviewYear;
+  const rv = state.reviews.yearly[key] || {};
+  const histKeys = Object.keys(state.reviews.yearly).sort().reverse();
 
-  let yearlyHistHtml = '';
-  if (histYears.length) {
-    yearlyHistHtml = histYears.map(k => {
-      const r = state.reviews.yearly[k];
+  let histHtml = '';
+  if(histKeys.length){
+    histHtml = histKeys.map(k => {
+      const r = state.reviews.yearly[k] || {};
       return `<div class="hist-card">
         <div class="hc-head">
-          <div class="hc-title" style="display:flex;align-items:center;gap:8px;">
-            <span>📅 ${k} 年</span>
+          <div>
+            <div class="hc-title">🏆 ${k} 年</div>
+            <div class="hc-meta">${r.ts ? '保存于 ' + fmtTs(r.ts) : ''}</div>
           </div>
           <div class="hc-actions">
-            <button class="icon-btn" data-act="edit-review-history" data-type="yearly" data-key="${k}" title="编辑">✏️</button>
-            <button class="icon-btn danger" data-act="del-review-history" data-type="yearly" data-key="${k}" title="删除">🗑️</button>
+            <button class="icon-btn" data-act="load-review-yearly" data-key="${k}" title="载入编辑">✏️</button>
+            <button class="icon-btn danger" data-act="del-review-yearly" data-key="${k}" title="删除">🗑️</button>
           </div>
         </div>
-        <div style="margin-top:8px;">
-          <button class="btn ghost sm" onclick="var detail=this.nextElementSibling; detail.style.display = detail.style.display === 'none' ? 'block' : 'none'; var arrow=this.innerText; this.innerText = arrow.includes('展开') ? '▼ 收起详情' : '► 展开查看详情';">► 展开查看详情</button>
-          <div class="hc-box" style="display:none; margin-top:8px;">
-            ${r.achievements ? `<div style="margin-bottom:4px;"><b>本年成就：</b>${esc(r.achievements)}</div>` : ''}
-            ${r.completion ? `<div style="margin-bottom:4px;"><b>目标完成：</b>${esc(r.completion)}</div>` : ''}
-            ${r.feelings ? `<div style="margin-bottom:4px;"><b>年度感悟：</b>${esc(r.feelings)}</div>` : ''}
-            ${r.lessons ? `<div style="margin-bottom:4px;"><b>经验教训：</b>${esc(r.lessons)}</div>` : ''}
-            ${r.satisfaction ? `<div style="margin-bottom:4px;"><b>满意度：</b>${esc(r.satisfaction)}</div>` : ''}
-            ${r.restart ? `<div style="margin-bottom:4px;"><b>如果重来：</b>${esc(r.restart)}</div>` : ''}
-            ${r.changes ? `<div style="margin-bottom:4px;"><b>五个改变：</b>${esc(r.changes)}</div>` : ''}
-            ${r.newGoals ? `<div><b>新年目标：</b>${esc(r.newGoals)}</div>` : ''}
-          </div>
+        <div class="hc-kv">
+          ${r.summary ? `<div class="k">年度总结</div><div class="hc-box">${esc(r.summary)}</div>` : ''}
+          ${r.harvest ? `<div class="k">最大收获</div><div class="hc-box">${esc(r.harvest)}</div>` : ''}
+          ${r.regret ? `<div class="k">遗憾与教训</div><div class="hc-box">${esc(r.regret)}</div>` : ''}
+          ${r.plan ? `<div class="k">明年规划</div><div class="hc-box">${esc(r.plan)}</div>` : ''}
         </div>
-        <div class="hc-meta" style="margin-top:6px;font-size:11.5px;">记录于：${fmtTs(r.createdAt || Date.now())}</div>
       </div>`;
     }).join('');
   } else {
-    yearlyHistHtml = `<div class="empty" style="box-shadow:none;border:1px dashed #cbd5e1;">暂无年复盘记录。</div>`;
+    histHtml = `<div class="empty" style="box-shadow:none;border:1px dashed #cbd5e1;">还没有年复盘记录。</div>`;
   }
 
   return `
   <div class="page-intro">
-    <h3>🏆 年复盘 · 年度总结</h3>
-    <p>回顾一整年的成就与教训，明确未来的改变与方向。保存后自动加入抗遗忘。</p>
+    <h3>🏆 年复盘</h3>
+    <p>回顾这一年的成长，写下收获、遗憾与明年的规划。</p>
   </div>
 
   <div class="panel-card" style="padding:14px 18px;">
     <div class="day-bar">
-      <label>年份：</label>
-      <input type="number" id="reviewYearlyYear" value="${curReviewYear}" min="2000" max="2100">
+      <button class="btn ghost sm" data-act="prev-review-year">◀ 上一年</button>
+      <input type="number" id="reviewYearPicker" value="${curReviewYear}" min="2000" max="2100" style="width:120px;">
+      <button class="btn ghost sm" data-act="next-review-year">下一年 ▶</button>
+      <button class="btn ghost sm" data-act="review-year-this">回到今年</button>
+      <span class="muted tiny" style="margin-left:auto;">${curReviewYear} 年</span>
     </div>
   </div>
 
   <div class="panel-card">
-    <h3>${curReviewYear} 年度复盘</h3>
-
     <div class="review-q">
-      <div class="rq-title">汇总本年成就</div>
-      <textarea data-review-type="yearly" data-review-key="achievements" placeholder="取得了哪些关键成就？整体状态怎样？养成了什么习惯？职业发展如何？">${esc(rv.achievements || '')}</textarea>
+      <div class="rq-title">📖 年度总结</div>
+      <textarea id="rv_yearly_summary" placeholder="这一年整体过得怎么样？">${esc(rv.summary || '')}</textarea>
     </div>
     <div class="review-q">
-      <div class="rq-title">年目标完成情况</div>
-      <textarea data-review-type="yearly" data-review-key="completion" placeholder="对去年定下的目标进行比对，都完成了哪些？">${esc(rv.completion || '')}</textarea>
+      <div class="rq-title">🌟 最大收获</div>
+      <textarea id="rv_yearly_harvest" placeholder="今年最大的收获是什么？">${esc(rv.harvest || '')}</textarea>
     </div>
     <div class="review-q">
-      <div class="rq-title">年度收获感悟</div>
-      <textarea data-review-type="yearly" data-review-key="feelings" placeholder="这一年各方面的收获与感悟，无论成败都要总结。">${esc(rv.feelings || '')}</textarea>
+      <div class="rq-title">😔 遗憾与教训</div>
+      <textarea id="rv_yearly_regret" placeholder="有哪些遗憾？学到什么教训？">${esc(rv.regret || '')}</textarea>
     </div>
     <div class="review-q">
-      <div class="rq-title">深刻领悟与教训</div>
-      <textarea data-review-type="yearly" data-review-key="lessons" placeholder="这一年最大的教训是什么，未来如何规避？">${esc(rv.lessons || '')}</textarea>
+      <div class="rq-title">🚀 明年规划</div>
+      <textarea id="rv_yearly_plan" placeholder="明年想成为什么样的人？要做成什么？">${esc(rv.plan || '')}</textarea>
     </div>
-    <div class="review-q">
-      <div class="rq-title">年满意度打分</div>
-      <textarea data-review-type="yearly" data-review-key="satisfaction" placeholder="事业、家庭、财务、健康、成长、人际各方面评价。">${esc(rv.satisfaction || '')}</textarea>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">
+      <button class="btn ghost" data-act="clear-review-yearly">清空</button>
+      <button class="btn primary" data-act="save-review-yearly">保存复盘</button>
     </div>
-    <div class="review-q">
-      <div class="rq-title">回到 1.1 你会怎么过</div>
-      <textarea data-review-type="yearly" data-review-key="restart" placeholder="如果重来一次，你会怎么过这一年，哪些事情上改进？">${esc(rv.restart || '')}</textarea>
-    </div>
-    <div class="review-q">
-      <div class="rq-title">新年五个改变清单</div>
-      <textarea data-review-type="yearly" data-review-key="changes" placeholder="想要在未来哪方面有更好的发展，设置合理的目标。">${esc(rv.changes || '')}</textarea>
-    </div>
-    <div class="review-q">
-      <div class="rq-title">新一年目标愿望</div>
-      <textarea data-review-type="yearly" data-review-key="newGoals" placeholder="为新一年的工作、生活制定可量化能评价的目标。">${esc(rv.newGoals || '')}</textarea>
-    </div>
-  </div>
-
-  <div style="text-align:left; margin-bottom:16px;">
-    <button class="btn primary" data-act="save-review" data-type="yearly">保存年复盘</button>
   </div>
 
   <div class="panel-card">
-    <h3>历史年复盘 <span class="tag gray">${histYears.length}</span></h3>
-    ${yearlyHistHtml}
+    <h3>📚 历史年复盘</h3>
+    ${histHtml}
   </div>`;
 }
-
-/* =========================================================
-   弹窗：编辑复盘历史
-   ========================================================= */
-function openReviewEditModal(type, key) {
-  const data = state.reviews[type][key] || {};
-  let fieldsHtml = '';
-  let title = '';
-
-  if (type === 'daily') {
-    title = `编辑日复盘 · ${key}`;
-    fieldsHtml = `
-      <div class="review-q"><div class="rq-title">今日成就</div><textarea data-edit-key="achievement">${esc(data.achievement||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">今日反思</div><textarea data-edit-key="reflection">${esc(data.reflection||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">今日收获</div><textarea data-edit-key="gain">${esc(data.gain||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">今日美好</div><textarea data-edit-key="beauty">${esc(data.beauty||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">今日感恩</div><textarea data-edit-key="gratitude">${esc(data.gratitude||'')}</textarea></div>
-    `;
-  } else if (type === 'weekly') {
-    title = `编辑周复盘 · ${key} 起`;
-    fieldsHtml = `
-      <div class="review-q"><div class="rq-title">汇总本周事件</div><textarea data-edit-key="events">${esc(data.events||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">计划完成情况</div><textarea data-edit-key="completion">${esc(data.completion||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">本周反思</div><textarea data-edit-key="reflection">${esc(data.reflection||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">复盘收获</div><textarea data-edit-key="gain">${esc(data.gain||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">下周计划</div><textarea data-edit-key="nextPlan">${esc(data.nextPlan||'')}</textarea></div>
-    `;
-  } else if (type === 'monthly') {
-    title = `编辑月复盘 · ${key}`;
-    fieldsHtml = `
-      <div class="review-q"><div class="rq-title">梳理月度大事件</div><textarea data-edit-key="bigEvents">${esc(data.bigEvents||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">月目标完成情况</div><textarea data-edit-key="completion">${esc(data.completion||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">幸福 / 沮丧事情</div><textarea data-edit-key="emotion">${esc(data.emotion||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">吸取经验教训</div><textarea data-edit-key="lesson">${esc(data.lesson||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">本月满意度打分</div><textarea data-edit-key="satisfaction">${esc(data.satisfaction||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">对自己的新认识</div><textarea data-edit-key="newCognition">${esc(data.newCognition||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">下月目标</div><textarea data-edit-key="nextGoal">${esc(data.nextGoal||'')}</textarea></div>
-    `;
-  } else if (type === 'yearly') {
-    title = `编辑年复盘 · ${key}`;
-    fieldsHtml = `
-      <div class="review-q"><div class="rq-title">汇总本年成就</div><textarea data-edit-key="achievements">${esc(data.achievements||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">年目标完成情况</div><textarea data-edit-key="completion">${esc(data.completion||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">年度收获感悟</div><textarea data-edit-key="feelings">${esc(data.feelings||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">深刻领悟与教训</div><textarea data-edit-key="lessons">${esc(data.lessons||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">年满意度打分</div><textarea data-edit-key="satisfaction">${esc(data.satisfaction||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">回到 1.1 你会怎么过</div><textarea data-edit-key="restart">${esc(data.restart||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">新年五个改变清单</div><textarea data-edit-key="changes">${esc(data.changes||'')}</textarea></div>
-      <div class="review-q"><div class="rq-title">新一年目标愿望</div><textarea data-edit-key="newGoals">${esc(data.newGoals||'')}</textarea></div>
-    `;
-  }
-
-  openModal(`
-    <h3>${title}</h3>
-    ${fieldsHtml}
-    <div class="modal-actions">
-      <button class="btn ghost" onclick="closeModal()">取消</button>
-      <button class="btn primary" data-act="save-edit-review-history" data-type="${type}" data-key="${key}">保存修改</button>
-    </div>
-  `, true);
-}
-
-/* =========================================================
-   弹窗：新建事务
-   ========================================================= */
-function openNewTaskModal(){
-  const secOpts = SECTIONS.map(s =>
-    `<option value="${s.id}">${esc((s.icon || '') + '  ' + s.name)}</option>`
-  ).join('') + `<option value="__new__">➕ 新增维度</option>`;
-
-  openModal(`
-    <h3>➕ 新建事务</h3>
-    <div class="field">
-      <label>事务标题</label>
-      <input type="text" id="newTaskTitle" placeholder="例如：每日阅读">
-    </div>
-    <div class="field">
-      <label>事务内容（选填）</label>
-      <textarea id="newTaskText" placeholder="例如：每天读 20 页专业书"></textarea>
-    </div>
-    <div class="field">
-      <label>归属维度</label>
-      <select id="newTaskSec">${secOpts}</select>
-    </div>
-    <div class="field" id="newSecNameWrap" style="display:none;">
-      <label>新维度名称</label>
-      <input type="text" id="newTaskSecName" placeholder="例如：健康管理">
-    </div>
-    <div class="modal-actions">
-      <button class="btn ghost" onclick="closeModal()">取消</button>
-      <button class="btn primary" data-act="save-new-task">添加事务</button>
-    </div>
-  `);
-
-  setTimeout(() => {
-    const titleEl = document.getElementById('newTaskTitle');
-    if(titleEl) titleEl.focus();
-    const sel = document.getElementById('newTaskSec');
-    if(sel){
-      sel.addEventListener('change', () => {
-        const wrap = document.getElementById('newSecNameWrap');
-        if(wrap) wrap.style.display = sel.value === '__new__' ? 'block' : 'none';
-      });
-    }
-  }, 60);
-}
-
-/* =========================================================
-   弹窗：编辑事务
-   ========================================================= */
-function openEditTaskModal(taskId){
-  const task = (state.customTasks || []).find(x => x.id === taskId);
-  if(!task){ toast('未找到该事务'); return; }
-
-  const secOpts = SECTIONS.map(s =>
-    `<option value="${s.id}" ${s.id === task.secId ? 'selected' : ''}>${esc((s.icon || '') + '  ' + s.name)}</option>`
-  ).join('') + `<option value="__new__">➕ 新增维度</option>`;
-
-  openModal(`
-    <h3>✏️ 编辑事务</h3>
-    <div class="field">
-      <label>事务标题</label>
-      <input type="text" id="newTaskTitle" value="${esc(task.title || task.text || '')}">
-    </div>
-    <div class="field">
-      <label>事务内容（选填）</label>
-      <textarea id="newTaskText">${esc(task.text || '')}</textarea>
-    </div>
-    <div class="field">
-      <label>归属维度</label>
-      <select id="newTaskSec">${secOpts}</select>
-    </div>
-    <div class="field" id="newSecNameWrap" style="display:none;">
-      <label>新维度名称</label>
-      <input type="text" id="newTaskSecName" placeholder="例如：健康管理">
-    </div>
-    <div class="modal-actions">
-      <button class="btn ghost" onclick="closeModal()">取消</button>
-      <button class="btn primary" data-act="update-task" data-id="${task.id}">保存修改</button>
-    </div>
-  `);
-
-  setTimeout(() => {
-    const titleEl = document.getElementById('newTaskTitle');
-    if(titleEl) titleEl.focus();
-    const sel = document.getElementById('newTaskSec');
-    if(sel){
-      sel.addEventListener('change', () => {
-        const wrap = document.getElementById('newSecNameWrap');
-        if(wrap) wrap.style.display = sel.value === '__new__' ? 'block' : 'none';
-      });
-    }
-  }, 60);
-}
-
-
-/* 弹窗：编辑自定义维度 */
-function openEditSectionModal(secId){
-  const sec = (state.customSections || []).find(x => x.id === secId);
-  if(!sec){ toast('未找到该维度'); return; }
-  openModal(`
-    <h3>✏️ 编辑维度</h3>
-    <div class="field">
-      <label>维度名称</label>
-      <input type="text" id="editSecName" value="${esc(sec.name)}" placeholder="维度名称">
-    </div>
-    <div class="field">
-      <label>维度图标（可随机）</label>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <input type="text" id="editSecIcon" value="${esc(sec.icon || '📌')}" style="width:76px;text-align:center;font-size:20px;">
-        <button class="btn ghost sm" type="button" onclick="document.getElementById('editSecIcon').value = randomSecIcon(document.getElementById('editSecIcon').value)">🎲 随机图标</button>
-      </div>
-    </div>
-    <div class="field">
-      <label>维度颜色</label>
-      <input type="color" id="editSecColor" value="${esc(sec.color || '#4f46e5')}" style="width:80px;height:38px;padding:2px;border:1px solid var(--line);border-radius:8px;cursor:pointer;">
-    </div>
-    <div class="modal-actions">
-      <button class="btn ghost" onclick="closeModal()">取消</button>
-      <button class="btn primary" onclick="saveEditSection('${sec.id}')">保存修改</button>
-    </div>
-  `);
-}
-
-/* 保存自定义维度修改 */
-function saveEditSection(secId){
-  const sec = (state.customSections || []).find(x => x.id === secId);
-  if(!sec){ toast('未找到该维度'); return; }
-  const name = (document.getElementById('editSecName')?.value || '').trim();
-  const icon = (document.getElementById('editSecIcon')?.value || '').trim() || '📌';
-  const color = document.getElementById('editSecColor')?.value || sec.color;
-  if(!name){ toast('请输入维度名称'); return; }
-  sec.name = name;
-  sec.icon = icon;
-  sec.color = color;
-  save();
-  rebuildCatalog();
-  closeModal();
-  renderAll();
-  toast('维度已保存');
-}
-
-/* 删除自定义维度（连同其下事务与打卡记录） */
-function delCustomSection(secId){
-  const sec = (state.customSections || []).find(x => x.id === secId);
-  if(!sec) return;
-  const tasks = (state.customTasks || []).filter(t => t.secId === secId);
-  if(!confirm(`确定删除维度「${sec.name}」吗？\n该维度下的 ${tasks.length} 个事务会一并删除，且不可恢复。`)) return;
-  const taskIds = new Set(tasks.map(t => t.id));
-  state.customSections = (state.customSections || []).filter(x => x.id !== secId);
-  state.customTasks = (state.customTasks || []).filter(t => t.secId !== secId);
-  // 清理历史打卡勾选
-  Object.keys(state.days || {}).forEach(date => {
-    const checks = state.days[date] && state.days[date].checks;
-    if(!checks) return;
-    taskIds.forEach(id => { delete checks[id]; });
-  });
-  delete state.collapsed[secId];
-  save();
-  rebuildCatalog();
-  renderAll();
-  toast('已删除维度');
-}
-
-/* 挂到全局，供内联 onclick 调用 */
-window.openEditSectionModal = openEditSectionModal;
-window.saveEditSection = saveEditSection;
-window.delCustomSection = delCustomSection;
-window.randomSecIcon = randomSecIcon;
 
 /* =========================================================
    渲染：我的
@@ -1918,694 +2284,980 @@ window.randomSecIcon = randomSecIcon;
 function renderMine(){
   return `
   <div class="page-intro">
-    <h3>👤 我的 · 数据管理</h3>
-    <p>所有数据都保存在本机浏览器，不会上传到任何服务器。建议定期导出备份。</p>
+    <h3>👤 我的</h3>
+    <p>数据保存在本地浏览器（localStorage），换设备或清缓存会丢失，建议定期导出备份。</p>
   </div>
 
   <div class="guide">
-    <h3>💾 数据备份与恢复</h3>
+    <h3>💾 数据管理</h3>
     <div class="dm-grid">
       <div class="dm-card">
         <div class="dm-icon">📤</div>
-        <div class="dm-title">导出 JSON 备份</div>
-        <div class="dm-desc">把全部打卡与复盘数据导出为一个 JSON 文件，方便存档或换设备。</div>
-        <button class="btn primary sm" id="btnExport">导出备份</button>
+        <div class="dm-title">导出数据</div>
+        <div class="dm-desc">导出为 JSON 文件，方便备份或迁移。</div>
+        <button class="btn primary" data-act="export-data">导出 JSON</button>
       </div>
       <div class="dm-card">
         <div class="dm-icon">📥</div>
-        <div class="dm-title">导入 JSON 恢复</div>
-        <div class="dm-desc"><b>导入会覆盖当前全部数据</b>，建议先导出当前备份。</div>
-        <button class="btn ghost sm" id="btnImport">选择文件导入</button>
-        <input type="file" accept=".json" id="importFile" style="display:none;">
+        <div class="dm-title">导入数据</div>
+        <div class="dm-desc">从 JSON 文件恢复，会覆盖当前数据。</div>
+        <button class="btn info" data-act="import-data">选择文件</button>
+        <input type="file" id="importFile" accept="application/json" style="display:none;">
       </div>
       <div class="dm-card">
         <div class="dm-icon">🗑️</div>
-        <div class="dm-title">清空全部数据</div>
-        <div class="dm-desc">删除本机保存的所有打卡与复盘。此操作不可撤销。</div>
-        <button class="btn danger sm" id="btnClearAll">清空全部数据</button>
+        <div class="dm-title">清空数据</div>
+        <div class="dm-desc">删除所有打卡与复盘记录，不可恢复。</div>
+        <button class="btn danger" data-act="clear-data">清空全部</button>
       </div>
     </div>
   </div>
 
   <div class="guide">
     <h3>📖 使用说明</h3>
-    <p class="muted" style="margin:0 0 14px;font-size:13.5px;">别想一口气全做到。先挑三五个最关键的事项，坚持两周，再逐步加。</p>
     <div class="manual-grid">
       <div class="manual-card">
-        <div class="mt">🎯 先找准方向</div>
-        <div class="md">花一次时间把优势、短板、目标写清楚，之后每天只对着目标做事。</div>
+        <div class="mt">✅ 每日打卡</div>
+        <div class="md">按维度逐项勾选，支持切换日期补记。每天勾选真正做过的事。</div>
       </div>
       <div class="manual-card">
-        <div class="mt">⏱️ 每天 30 分钟</div>
-        <div class="md">一个番茄钟，只做一件真正提升自己的事，不刷碎片信息。</div>
+        <div class="mt">🌿 成长清单打卡</div>
+        <div class="md">年度成长清单，按天打卡，可查看前几天。总览看板显示「累计至少完成过一次」的进度。</div>
       </div>
       <div class="manual-card">
-        <div class="mt">📤 必须有输出</div>
-        <div class="md">笔记、检查表、复盘、一次分享——写下来才算真的会。</div>
+        <div class="mt">📝 复盘</div>
+        <div class="md">日 / 周 / 月 / 年复盘，保存后自动进入抗遗忘回顾，按 1、2、4、7、15、30 天间隔复习。</div>
       </div>
       <div class="manual-card">
-        <div class="mt">🔄 每天复盘</div>
-        <div class="md">回答复盘问题：什么有效、什么低效、下一步怎么调。</div>
+        <div class="mt">🧠 抗遗忘回顾</div>
+        <div class="md">已到复习节点但未复述的内容会累积出现，直到你点击「记住了」。</div>
       </div>
       <div class="manual-card">
-        <div class="mt">🌱 守住底盘</div>
-        <div class="md">睡够、动起来、吃好。透支换来的进步不持久。</div>
+        <div class="mt">🍅 番茄钟</div>
+        <div class="md">右下角番茄钟，25 分钟专注，完成后计入当天番茄数。</div>
       </div>
       <div class="manual-card">
-        <div class="mt">⚠️ 拒绝假性努力</div>
-        <div class="md">忙碌不等于进步，攀比不等于成长，速成不存在。</div>
+        <div class="mt">➕ 自定义</div>
+        <div class="md">每日打卡和成长清单都支持新建事务和自定义维度，可编辑、删除。</div>
       </div>
     </div>
   </div>`;
 }
 
 /* =========================================================
-   总渲染
-   ========================================================= */
-const PANEL_RENDER = {
-  overview: renderOverview,
-  daily: renderDailyPanel,
-  review_daily: renderReviewDaily,
-  review_weekly: renderReviewWeekly,
-  review_monthly: renderReviewMonthly,
-  review_yearly: renderReviewYearly,
-  recall: renderRecall,
-  mine: renderMine
-};
-
-function renderAll(){
-  rebuildCatalog();
-  Object.keys(PANEL_RENDER).forEach(k => {
-    const el = document.getElementById('panel-' + k);
-    if(el) el.innerHTML = PANEL_RENDER[k]();
-  });
-  syncTopbarActions();
-  updatePomoCount();
-}
-
-function switchTab(name){
-  $$('.nav-item').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
-  $$('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
-  $('#pageTitle').textContent = TITLES[name] || '';
-  const el = document.getElementById('panel-' + name);
-  if(el && PANEL_RENDER[name]) el.innerHTML = PANEL_RENDER[name]();
-  syncTopbarActions();
-  updatePomoCount();
-  if(window.innerWidth <= 820) $('#sidebar').classList.add('collapsed');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function setCurDate(v){
-  curDate = v || todayStr();
-  rerenderDailyPanel();
-  const pr = document.getElementById('panel-review_daily');
-  if(pr) pr.innerHTML = renderReviewDaily();
-}
-
-/* =========================================================
    番茄钟
    ========================================================= */
-const POMO_LEN = 25 * 60;
-let pomoLeft = POMO_LEN;
+const POMO_TOTAL = 25 * 60;
+let pomoRemain = POMO_TOTAL;
+let pomoRunning = false;
 let pomoTimer = null;
 
-function pomoCountToday(){
-  const d = state.days[todayStr()];
-  return d && typeof d.pomo === 'number' ? d.pomo : 0;
-}
-function updatePomoCount(){
-  const el = document.getElementById('pomoCount');
-  if(el) el.textContent = pomoCountToday();
-}
 function updatePomoUI(){
-  const m = Math.floor(pomoLeft / 60);
-  const s = pomoLeft % 60;
-  const time = document.getElementById('pomoTime');
-  const btn = document.getElementById('pomoToggle');
-  if(time) time.textContent = pad(m) + ':' + pad(s);
-  if(btn){
-    btn.textContent = pomoTimer ? '暂停' : (pomoLeft === POMO_LEN ? '开始专注' : '继续');
+  const m = Math.floor(pomoRemain / 60);
+  const s = pomoRemain % 60;
+  const timeEl = $('#pomoTime');
+  if(timeEl) timeEl.textContent = `${pad(m)}:${pad(s)}`;
+  const toggleEl = $('#pomoToggle');
+  if(toggleEl) toggleEl.textContent = pomoRunning ? '暂停' : (pomoRemain === POMO_TOTAL ? '开始专注' : '继续');
+  const cntEl = $('#pomoCount');
+  if(cntEl){
+    const today = todayStr();
+    const d = state.days[today];
+    cntEl.textContent = (d && d.pomo) || 0;
   }
-  document.getElementById('pomo').classList.toggle('focusing', !!pomoTimer);
+  const pomo = $('#pomo');
+  if(pomo) pomo.classList.toggle('focusing', pomoRunning);
 }
-function beep(){
-  try{
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if(!Ctx) return;
-    const ctx = new Ctx();
-    [880, 1180, 1560].forEach((freq, i) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.connect(g); g.connect(ctx.destination);
-      o.type = 'sine';
-      o.frequency.value = freq;
-      const t0 = ctx.currentTime + i * 0.34;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.3);
-      o.start(t0);
-      o.stop(t0 + 0.32);
-    });
-    setTimeout(() => { try{ ctx.close(); }catch(e){} }, 1500);
-  }catch(e){}
-}
-function completePomo(){
-  const day = getDay(todayStr());
-  day.pomo = (day.pomo || 0) + 1;
-  save();
-  updatePomoCount();
-  beep();
-  toast('🍅 完成一个番茄，休息 5 分钟');
-  pomoLeft = POMO_LEN;
-  updatePomoUI();
-}
-function setupPomo(){
-  const pomo = document.getElementById('pomo');
-  document.getElementById('pomoFab').onclick = () => {
-    pomo.classList.toggle('open');
-    updatePomoCount();
-  };
-  document.getElementById('pomoClose').onclick = () => pomo.classList.remove('open');
 
-  document.getElementById('pomoToggle').onclick = () => {
-    if(pomoTimer){
+function startPomo(){
+  if(pomoRunning) return;
+  pomoRunning = true;
+  updatePomoUI();
+  pomoTimer = setInterval(() => {
+    pomoRemain--;
+    if(pomoRemain <= 0){
       clearInterval(pomoTimer);
       pomoTimer = null;
+      pomoRunning = false;
+      pomoRemain = POMO_TOTAL;
+      const d = getDay(todayStr());
+      d.pomo = (d.pomo || 0) + 1;
+      save();
       updatePomoUI();
-      return;
+      toast('🍅 完成一个番茄！休息一下');
+    } else {
+      updatePomoUI();
     }
-    if(pomoLeft <= 0) pomoLeft = POMO_LEN;
-    pomoTimer = setInterval(() => {
-      pomoLeft--;
-      if(pomoLeft <= 0){
-        clearInterval(pomoTimer);
-        pomoTimer = null;
-        pomoLeft = 0;
-        updatePomoUI();
-        completePomo();
-        return;
-      }
-      updatePomoUI();
-    }, 1000);
-    updatePomoUI();
-  };
+  }, 1000);
+}
 
-  document.getElementById('pomoReset').onclick = () => {
-    if(pomoTimer){ clearInterval(pomoTimer); pomoTimer = null; }
-    pomoLeft = POMO_LEN;
-    updatePomoUI();
-  };
-
+function pausePomo(){
+  pomoRunning = false;
+  clearInterval(pomoTimer);
+  pomoTimer = null;
   updatePomoUI();
-  updatePomoCount();
 }
 
 /* =========================================================
-   事件绑定
+   自定义维度 / 事务 弹窗
    ========================================================= */
-function setupEvents(){
-  document.addEventListener('click', e => {
-    // 侧栏导航
-    const navBtn = e.target.closest('.nav-item');
-    if(navBtn){
-      const tab = navBtn.dataset.tab;
-      if(tab === 'daily'){ dailyView = 'check'; dailyFilter = 'all'; }
-      switchTab(tab);
+window.openEditSectionModal = function(id){
+  const sec = (state.customSections || []).find(s => s.id === id);
+  if(!sec) return;
+  openModal(`
+    <h3>编辑自定义维度</h3>
+    <div class="field">
+      <label>维度名称</label>
+      <input type="text" id="editSecName" value="${esc(sec.name)}">
+    </div>
+    <div class="field">
+      <label>图标（可填任意 emoji）</label>
+      <input type="text" id="editSecIcon" value="${esc(sec.icon)}">
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" onclick="closeModal()">取消</button>
+      <button class="btn primary" onclick="saveEditSection('${id}')">保存</button>
+    </div>
+  `);
+};
+window.saveEditSection = function(id){
+  const sec = (state.customSections || []).find(s => s.id === id);
+  if(!sec) return;
+  const name = $('#editSecName').value.trim();
+  const icon = $('#editSecIcon').value.trim() || '📌';
+  if(!name){ toast('请填写名称'); return; }
+  sec.name = name;
+  sec.icon = icon;
+  save();
+  rebuildCatalog();
+  closeModal();
+  rerenderDailyPanel();
+  toast('已保存');
+};
+window.delCustomSection = function(id){
+  if(!confirm('删除该维度及其下所有自定义事务？')) return;
+  state.customSections = (state.customSections || []).filter(s => s.id !== id);
+  state.customTasks = (state.customTasks || []).filter(t => t.secId !== id);
+  save();
+  rebuildCatalog();
+  rerenderDailyPanel();
+  toast('已删除');
+};
+
+window.openEditGrowthSectionModal = function(id){
+  const sec = (state.growthCustomSections || []).find(s => s.id === id);
+  if(!sec) return;
+  openModal(`
+    <h3>编辑自定义成长维度</h3>
+    <div class="field">
+      <label>维度名称</label>
+      <input type="text" id="editGSecName" value="${esc(sec.name)}">
+    </div>
+    <div class="field">
+      <label>图标（可填任意 emoji）</label>
+      <input type="text" id="editGSecIcon" value="${esc(sec.icon)}">
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" onclick="closeModal()">取消</button>
+      <button class="btn primary" onclick="saveEditGrowthSection('${id}')">保存</button>
+    </div>
+  `);
+};
+window.saveEditGrowthSection = function(id){
+  const sec = (state.growthCustomSections || []).find(s => s.id === id);
+  if(!sec) return;
+  const name = $('#editGSecName').value.trim();
+  const icon = $('#editGSecIcon').value.trim() || '🌱';
+  if(!name){ toast('请填写名称'); return; }
+  sec.name = name;
+  sec.icon = icon;
+  save();
+  rebuildGrowthCatalog();
+  closeModal();
+  rerenderGrowthPanel();
+  toast('已保存');
+};
+window.delCustomGrowthSection = function(id){
+  if(!confirm('删除该成长维度及其下所有自定义成长项？')) return;
+  state.growthCustomSections = (state.growthCustomSections || []).filter(s => s.id !== id);
+  state.growthCustomTasks = (state.growthCustomTasks || []).filter(t => t.secId !== id);
+  save();
+  rebuildGrowthCatalog();
+  rerenderGrowthPanel();
+  toast('已删除');
+};
+
+window.editCustomTask = function(id){
+  const task = (state.customTasks || []).find(t => t.id === id);
+  if(!task) return;
+  openModal(`
+    <h3>编辑事务</h3>
+    <div class="field">
+      <label>事务内容</label>
+      <textarea id="editTaskText">${esc(task.text)}</textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" onclick="closeModal()">取消</button>
+      <button class="btn primary" onclick="saveEditCustomTask('${id}')">保存</button>
+    </div>
+  `);
+};
+window.saveEditCustomTask = function(id){
+  const task = (state.customTasks || []).find(t => t.id === id);
+  if(!task) return;
+  const text = $('#editTaskText').value.trim();
+  if(!text){ toast('请填写内容'); return; }
+  task.text = text;
+  task.title = text;
+  save();
+  rebuildCatalog();
+  closeModal();
+  rerenderDailyPanel();
+  toast('已保存');
+};
+window.delCustomTask = function(id){
+  if(!confirm('删除该事务？')) return;
+  state.customTasks = (state.customTasks || []).filter(t => t.id !== id);
+  save();
+  rebuildCatalog();
+  rerenderDailyPanel();
+  toast('已删除');
+};
+
+window.editGrowthTask = function(id){
+  const task = (state.growthCustomTasks || []).find(t => t.id === id);
+  if(!task) return;
+  openModal(`
+    <h3>编辑成长项</h3>
+    <div class="field">
+      <label>成长项内容</label>
+      <textarea id="editGTaskText">${esc(task.text)}</textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" onclick="closeModal()">取消</button>
+      <button class="btn primary" onclick="saveEditGrowthTask('${id}')">保存</button>
+    </div>
+  `);
+};
+window.saveEditGrowthTask = function(id){
+  const task = (state.growthCustomTasks || []).find(t => t.id === id);
+  if(!task) return;
+  const text = $('#editGTaskText').value.trim();
+  if(!text){ toast('请填写内容'); return; }
+  task.text = text;
+  task.title = text;
+  save();
+  rebuildGrowthCatalog();
+  closeModal();
+  rerenderGrowthPanel();
+  toast('已保存');
+};
+window.delGrowthTask = function(id){
+  if(!confirm('删除该成长项？')) return;
+  state.growthCustomTasks = (state.growthCustomTasks || []).filter(t => t.id !== id);
+  save();
+  rebuildGrowthCatalog();
+  rerenderGrowthPanel();
+  toast('已删除');
+};
+
+window.saveNewTask = function(){
+  const secId = $('#newTaskSec').value;
+  const text = $('#newTaskText').value.trim();
+  if(!text){ toast('请填写内容'); return; }
+  const id = 'ct-' + Date.now().toString(36) + Math.random().toString(36).slice(2,5);
+  state.customTasks = state.customTasks || [];
+  state.customTasks.push({ id, secId, text, title: text });
+  save();
+  rebuildCatalog();
+  closeModal();
+  rerenderDailyPanel();
+  toast('已添加');
+};
+
+window.saveNewGrowthTask = function(){
+  const secId = $('#newGrowthTaskSec').value;
+  const text = $('#newGrowthTaskText').value.trim();
+  if(!text){ toast('请填写内容'); return; }
+  const id = 'gct-' + Date.now().toString(36) + Math.random().toString(36).slice(2,5);
+  state.growthCustomTasks = state.growthCustomTasks || [];
+  state.growthCustomTasks.push({ id, secId, text, title: text });
+  save();
+  rebuildGrowthCatalog();
+  closeModal();
+  rerenderGrowthPanel();
+  toast('已添加');
+};
+
+/* =========================================================
+   复盘保存 / 载入 / 删除
+   ========================================================= */
+window.saveReviewDaily = function(){
+  const harvest = $('#rv_daily_harvest').value.trim();
+  const block = $('#rv_daily_block').value.trim();
+  const reason = $('#rv_daily_reason').value.trim();
+  if(!harvest && !block && !reason){ toast('至少填写一项'); return; }
+  state.reviews.daily[curDate] = { harvest, block, reason, ts: Date.now() };
+  const content = [
+    harvest ? `今日收获：${harvest}` : '',
+    block ? `今日卡点：${block}` : '',
+    reason ? `未完成原因：${reason}` : ''
+  ].filter(Boolean).join('\n');
+  addToRecall(content, `日复盘 · ${curDate}`, 'daily');
+  save();
+  $('#panel-review_daily').innerHTML = renderReviewDaily();
+  toast('已保存，并加入抗遗忘回顾');
+};
+
+window.saveReviewWeekly = function(){
+  const progress = $('#rv_weekly_progress').value.trim();
+  const good = $('#rv_weekly_good').value.trim();
+  const bad = $('#rv_weekly_bad').value.trim();
+  const next = $('#rv_weekly_next').value.trim();
+  if(!progress && !good && !bad && !next){ toast('至少填写一项'); return; }
+  state.reviews.weekly[curReviewWeek] = { progress, good, bad, next, ts: Date.now() };
+  const content = [
+    progress ? `本周目标进度：${progress}` : '',
+    good ? `有效方法：${good}` : '',
+    bad ? `低效做法：${bad}` : '',
+    next ? `下周调整：${next}` : ''
+  ].filter(Boolean).join('\n');
+  addToRecall(content, `周复盘 · ${curReviewWeek}`, 'weekly');
+  save();
+  $('#panel-review_weekly').innerHTML = renderReviewWeekly();
+  toast('已保存，并加入抗遗忘回顾');
+};
+
+window.saveReviewMonthly = function(){
+  const progress = $('#rv_monthly_progress').value.trim();
+  const effect = $('#rv_monthly_effect').value.trim();
+  const next = $('#rv_monthly_next').value.trim();
+  if(!progress && !effect && !next){ toast('至少填写一项'); return; }
+  state.reviews.monthly[curReviewMonth] = { progress, effect, next, ts: Date.now() };
+  const content = [
+    progress ? `本月目标进度：${progress}` : '',
+    effect ? `方法评估：${effect}` : '',
+    next ? `下月调整：${next}` : ''
+  ].filter(Boolean).join('\n');
+  addToRecall(content, `月复盘 · ${curReviewMonth}`, 'monthly');
+  save();
+  $('#panel-review_monthly').innerHTML = renderReviewMonthly();
+  toast('已保存，并加入抗遗忘回顾');
+};
+
+window.saveReviewYearly = function(){
+  const summary = $('#rv_yearly_summary').value.trim();
+  const harvest = $('#rv_yearly_harvest').value.trim();
+  const regret = $('#rv_yearly_regret').value.trim();
+  const plan = $('#rv_yearly_plan').value.trim();
+  if(!summary && !harvest && !regret && !plan){ toast('至少填写一项'); return; }
+  state.reviews.yearly[curReviewYear] = { summary, harvest, regret, plan, ts: Date.now() };
+  const content = [
+    summary ? `年度总结：${summary}` : '',
+    harvest ? `最大收获：${harvest}` : '',
+    regret ? `遗憾与教训：${regret}` : '',
+    plan ? `明年规划：${plan}` : ''
+  ].filter(Boolean).join('\n');
+  addToRecall(content, `年复盘 · ${curReviewYear}`, 'yearly');
+  save();
+  $('#panel-review_yearly').innerHTML = renderReviewYearly();
+  toast('已保存，并加入抗遗忘回顾');
+};
+
+/* =========================================================
+   渲染当前页签
+   ========================================================= */
+function renderCurrentTab(){
+  if(curTab === 'overview') $('#panel-overview').innerHTML = renderOverview();
+  else if(curTab === 'daily') $('#panel-daily').innerHTML = renderDailyPanel();
+  else if(curTab === 'growth') $('#panel-growth').innerHTML = renderGrowthPanel();
+  else if(curTab === 'review_daily') $('#panel-review_daily').innerHTML = renderReviewDaily();
+  else if(curTab === 'review_weekly') $('#panel-review_weekly').innerHTML = renderReviewWeekly();
+  else if(curTab === 'review_monthly') $('#panel-review_monthly').innerHTML = renderReviewMonthly();
+  else if(curTab === 'review_yearly') $('#panel-review_yearly').innerHTML = renderReviewYearly();
+  else if(curTab === 'recall') $('#panel-recall').innerHTML = renderRecall();
+  else if(curTab === 'mine') $('#panel-mine').innerHTML = renderMine();
+  syncTopbarActions();
+}
+
+function switchTab(tab){
+  curTab = tab;
+  $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.tab === tab));
+  $$('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
+  $('#pageTitle').textContent = TITLES[tab] || '';
+  renderCurrentTab();
+}
+
+/* =========================================================
+   事件：点击
+   ========================================================= */
+document.addEventListener('click', e => {
+  /* 1. data-act 按钮优先 */
+  const btn = e.target.closest('[data-act]');
+  if(btn){
+    const act = btn.dataset.act;
+
+    /* 每日打卡 */
+    if(act === 'new-task'){
+      openModal(`
+        <h3>新建事务</h3>
+        <div class="field">
+          <label>所属维度</label>
+          <select id="newTaskSec">
+            ${SECTIONS.map(s => `<option value="${s.id}">${esc(s.icon + ' ' + s.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>事务内容</label>
+          <textarea id="newTaskText" placeholder="例如：每天读 10 页书"></textarea>
+        </div>
+        <div class="modal-actions">
+          <button class="btn ghost" onclick="closeModal()">取消</button>
+          <button class="btn primary" onclick="saveNewTask()">添加</button>
+        </div>
+      `);
+      return;
+    }
+    if(act === 'toggle-filter'){
+      dailyFilter = dailyFilter === 'all' ? 'done' : (dailyFilter === 'done' ? 'todo' : 'all');
+      rerenderDailyPanel();
+      return;
+    }
+    if(act === 'toggle-record'){
+      dailyView = dailyView === 'record' ? 'check' : 'record';
+      rerenderDailyPanel();
+      return;
+    }
+    if(act === 'prev-day'){
+      curDate = addDays(curDate, -1);
+      if(curTab === 'review_daily'){ $('#panel-review_daily').innerHTML = renderReviewDaily(); }
+      else rerenderDailyPanel();
+      return;
+    }
+    if(act === 'next-day'){
+      curDate = addDays(curDate, 1);
+      if(curTab === 'review_daily'){ $('#panel-review_daily').innerHTML = renderReviewDaily(); }
+      else rerenderDailyPanel();
+      return;
+    }
+    if(act === 'today'){
+      curDate = todayStr();
+      if(curTab === 'review_daily'){ $('#panel-review_daily').innerHTML = renderReviewDaily(); }
+      else rerenderDailyPanel();
+      return;
+    }
+    if(act === 'prev-week'){
+      curHistoryWeek = addDays(curHistoryWeek, -7);
+      rerenderDailyPanel();
+      return;
+    }
+    if(act === 'next-week'){
+      curHistoryWeek = addDays(curHistoryWeek, 7);
+      rerenderDailyPanel();
+      return;
+    }
+    if(act === 'this-week'){
+      curHistoryWeek = getMonday(todayStr());
+      rerenderDailyPanel();
+      return;
+    }
+    if(act === 'goto-day'){
+      curDate = btn.dataset.date;
+      dailyView = 'check';
+      rerenderDailyPanel();
+      return;
+    }
+    if(act === 'edit-custom-task'){
+      window.editCustomTask(btn.dataset.id);
+      return;
+    }
+    if(act === 'del-custom-task'){
+      window.delCustomTask(btn.dataset.id);
       return;
     }
 
-    // 侧栏收起
-    if(e.target.closest('#sidebarToggle')){
-      const sb = $('#sidebar');
-      sb.classList.toggle('collapsed');
-      try{ localStorage.setItem(SIDEBAR_KEY, sb.classList.contains('collapsed') ? '1' : '0'); }catch(_){}
+    /* 成长清单 */
+    if(act === 'new-growth-task'){
+      openModal(`
+        <h3>新建成长项</h3>
+        <div class="field">
+          <label>所属维度</label>
+          <select id="newGrowthTaskSec">
+            ${GROWTH_SECTIONS.map(s => `<option value="${s.id}">${esc(s.icon + ' ' + s.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>成长项内容</label>
+          <textarea id="newGrowthTaskText" placeholder="例如：今年学会游泳"></textarea>
+        </div>
+        <div class="modal-actions">
+          <button class="btn ghost" onclick="closeModal()">取消</button>
+          <button class="btn primary" onclick="saveNewGrowthTask()">添加</button>
+        </div>
+      `);
       return;
     }
-    if(e.target.closest('#mobileToggle')){
-      $('#sidebar').classList.toggle('collapsed');
+    if(act === 'toggle-growth-filter'){
+      growthFilter = growthFilter === 'all' ? 'done' : (growthFilter === 'done' ? 'todo' : 'all');
+      rerenderGrowthPanel();
+      return;
+    }
+    if(act === 'toggle-growth-record'){
+      growthView = growthView === 'record' ? 'check' : 'record';
+      rerenderGrowthPanel();
+      return;
+    }
+    if(act === 'prev-growth-day'){
+      curGrowthDate = addDays(curGrowthDate, -1);
+      rerenderGrowthPanel();
+      return;
+    }
+    if(act === 'next-growth-day'){
+      curGrowthDate = addDays(curGrowthDate, 1);
+      rerenderGrowthPanel();
+      return;
+    }
+    if(act === 'growth-today'){
+      curGrowthDate = todayStr();
+      rerenderGrowthPanel();
+      return;
+    }
+    if(act === 'prev-growth-week'){
+      curGrowthWeek = addDays(curGrowthWeek, -7);
+      rerenderGrowthPanel();
+      return;
+    }
+    if(act === 'next-growth-week'){
+      curGrowthWeek = addDays(curGrowthWeek, 7);
+      rerenderGrowthPanel();
+      return;
+    }
+    if(act === 'this-growth-week'){
+      curGrowthWeek = getMonday(todayStr());
+      rerenderGrowthPanel();
+      return;
+    }
+    if(act === 'goto-growth-day'){
+      curGrowthDate = btn.dataset.date;
+      growthView = 'check';
+      rerenderGrowthPanel();
+      return;
+    }
+    if(act === 'edit-growth-task'){
+      window.editGrowthTask(btn.dataset.id);
+      return;
+    }
+    if(act === 'del-growth-task'){
+      window.delGrowthTask(btn.dataset.id);
       return;
     }
 
-    // 分区折叠
-    const head = e.target.closest('[data-sec-head]');
-    if(head){
-      const id = head.dataset.secHead;
-      state.collapsed[id] = !state.collapsed[id];
+    /* 总览跳转 */
+    if(act === 'jump-to-sec'){
+      switchTab('daily');
+      setTimeout(() => {
+        const el = document.getElementById('sec-' + btn.dataset.sec);
+        if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+      }, 120);
+      return;
+    }
+    if(act === 'jump-to-gsec'){
+      switchTab('growth');
+      setTimeout(() => {
+        const el = document.getElementById('gsec-' + btn.dataset.gsec);
+        if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+      }, 120);
+      return;
+    }
+
+    /* 抗遗忘回顾 */
+    if(act === 'recall-success'){
+      const item = state.recalls.find(r => r.id === btn.dataset.id);
+      if(item){
+        item.stage++;
+        if(item.stage >= INTERVALS.length){
+          item.mastered = true;
+        } else {
+          item.nextDate = addDays(todayStr(), INTERVALS[item.stage]);
+        }
+        save();
+        if(curTab === 'recall') $('#panel-recall').innerHTML = renderRecall();
+        toast('👍 记住了，进入下一轮');
+      }
+      return;
+    }
+    if(act === 'recall-fail'){
+      const item = state.recalls.find(r => r.id === btn.dataset.id);
+      if(item){
+        item.nextDate = addDays(todayStr(), 1);
+        save();
+        if(curTab === 'recall') $('#panel-recall').innerHTML = renderRecall();
+        toast('明天再来一次');
+      }
+      return;
+    }
+
+    /* 复盘 */
+    if(act === 'save-review-daily'){ window.saveReviewDaily(); return; }
+    if(act === 'clear-review-daily'){
+      ['#rv_daily_harvest','#rv_daily_block','#rv_daily_reason'].forEach(id => {
+        const el = $(id); if(el) el.value = '';
+      });
+      return;
+    }
+    if(act === 'load-review-daily'){
+      curDate = btn.dataset.date;
+      $('#panel-review_daily').innerHTML = renderReviewDaily();
+      return;
+    }
+    if(act === 'del-review-daily'){
+      const d = btn.dataset.date;
+      if(!confirm(`删除 ${d} 的日复盘？`)) return;
+      delete state.reviews.daily[d];
       save();
-      const block = document.querySelector(`.sec-block[data-sec="${id}"]`);
-      if(block) block.classList.toggle('collapsed', !!state.collapsed[id]);
+      $('#panel-review_daily').innerHTML = renderReviewDaily();
+      toast('已删除');
       return;
     }
-
-    // 我的按钮
-    if(e.target.closest('#btnExport')){ exportData(); return; }
-    if(e.target.closest('#btnImport')){
-      const f = document.getElementById('importFile');
-      if(f) f.click();
-      return;
-    }
-    if(e.target.closest('#btnClearAll')){ clearAll(); return; }
-
-    // 抗遗忘回顾的过滤按钮
-    const rf = e.target.closest('[data-rf]');
-    if(rf) {
-      recallFilter = rf.dataset.rf;
-      $('#panel-recall').innerHTML = renderRecall();
-      return;
-    }
-
-    // data-act
-    const t = e.target.closest('[data-act]');
-    if(!t) return;
-    const act = t.dataset.act;
-
-    switch(act){
-      case 'jump-to-sec':
-        dailyView = 'check';
-        dailyFilter = 'all';
-        switchTab('daily');
-        setTimeout(() => {
-          const secId = t.dataset.sec;
-          const el = document.getElementById('sec-' + secId);
-          if(el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            const sHead = el.querySelector('.sec-head');
-            if(sHead) {
-              sHead.style.transition = 'background 0.5s';
-              sHead.style.background = '#eef2ff';
-              setTimeout(() => { sHead.style.background = ''; }, 1500);
-            }
-          }
-        }, 120);
-        break;
-
-      case 'prev-day':
-        setCurDate(addDays(curDate, -1));
-        break;
-      case 'next-day':
-        setCurDate(addDays(curDate, 1));
-        break;
-      case 'today':
-        setCurDate(todayStr());
-        break;
-
-      case 'goto-day':
-        dailyView = 'check';
-        dailyFilter = 'all';
-        setCurDate(t.dataset.date);
-        switchTab('daily');
-        toast('已跳转到 ' + t.dataset.date);
-        break;
-
-      /* ---------- 每日打卡页签新增功能 ---------- */
-      case 'new-task':
-        openNewTaskModal();
-        break;
-
-      case 'save-new-task': {
-        const titleInput = document.getElementById('newTaskTitle');
-        const textInput = document.getElementById('newTaskText');
-        const secSel = document.getElementById('newTaskSec');
-        const newSecNameInput = document.getElementById('newTaskSecName');
-        const title = titleInput ? titleInput.value.trim() : '';
-        const text = textInput ? textInput.value.trim() : '';
-        if(!title){ toast('请填写事务标题'); break; }
-
-        let secId = secSel && secSel.value ? secSel.value : SECTIONS_BASE[0].id;
-
-        if(secId === '__new__'){
-          const newName = newSecNameInput ? newSecNameInput.value.trim() : '';
-          if(!newName){ toast('请填写新维度名称'); break; }
-          const newSec = createCustomSection(newName);
-          secId = newSec.id;
-        }
-
-        state.customTasks = state.customTasks || [];
-        state.customTasks.push({
-          id: 'c-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-          title: title,
-          text: text,
-          secId: secId,
-          createdAt: Date.now()
-        });
-        save();
-        rebuildCatalog();
-        closeModal();
-        renderAll();
-        toast('已添加事务，去勾选它吧');
-        break;
-      }
-
-      case 'edit-custom-task':
-        openEditTaskModal(t.dataset.id);
-        break;
-
-      case 'update-task': {
-        const taskId = t.dataset.id;
-        const task = (state.customTasks || []).find(x => x.id === taskId);
-        if(!task){ toast('未找到该事务'); break; }
-        const titleInput = document.getElementById('newTaskTitle');
-        const textInput = document.getElementById('newTaskText');
-        const secSel = document.getElementById('newTaskSec');
-        const newSecNameInput = document.getElementById('newTaskSecName');
-        const title = titleInput ? titleInput.value.trim() : '';
-        const text = textInput ? textInput.value.trim() : '';
-        if(!title){ toast('请填写事务标题'); break; }
-
-        let secId = secSel && secSel.value ? secSel.value : task.secId;
-        if(secId === '__new__'){
-          const newName = newSecNameInput ? newSecNameInput.value.trim() : '';
-          if(!newName){ toast('请填写新维度名称'); break; }
-          const newSec = createCustomSection(newName);
-          secId = newSec.id;
-        }
-
-        task.title = title;
-        task.text = text;
-        task.secId = secId;
-        task.updatedAt = Date.now();
-
-        save();
-        rebuildCatalog();
-        closeModal();
-        renderAll();
-        toast('✅ 已保存修改');
-        break;
-      }
-
-      case 'del-custom-task': {
-        const id = t.dataset.id;
-        if(!confirm('确定删除这个事务吗？历史打卡中的该勾选也会一并清除。')) break;
-        state.customTasks = (state.customTasks || []).filter(x => x.id !== id);
-        Object.keys(state.days).forEach(k => {
-          if(state.days[k] && state.days[k].checks) delete state.days[k].checks[id];
-        });
-        save();
-        rebuildCatalog();
-        renderAll();
-        toast('已删除该事务');
-        break;
-      }
-
-      case 'toggle-filter':
-        dailyFilter = (dailyFilter === 'done') ? 'todo' : 'done';
-        rerenderDailyPanel();
-        break;
-
-      case 'toggle-record':
-        dailyView = (dailyView === 'record') ? 'check' : 'record';
-        rerenderDailyPanel();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        break;
-
-      case 'prev-week':
-        curHistoryWeek = addDays(curHistoryWeek, -7);
-        rerenderDailyPanel();
-        break;
-
-      case 'next-week':
-        curHistoryWeek = addDays(curHistoryWeek, 7);
-        rerenderDailyPanel();
-        break;
-
-      case 'this-week':
-        curHistoryWeek = getMonday(todayStr());
-        rerenderDailyPanel();
-        break;
-      /* ---------- 每日打卡页签新增功能结束 ---------- */
-
-      case 'recall-success': {
-        const id = t.dataset.id;
-        const item = state.recalls.find(x => x.id === id);
-        if(item){
-          item.stage++;
-          if(item.stage >= INTERVALS.length){
-            item.mastered = true;
-            toast('🎉 已彻底掌握！该卡片已移出复习队列');
-          } else {
-            item.nextDate = addDays(todayStr(), INTERVALS[item.stage]);
-            toast(`已进入第 ${item.stage + 1} 次复习，计划在 ${item.nextDate}`);
-          }
-          save();
-          $('#panel-recall').innerHTML = renderRecall();
-        }
-        break;
-      }
-
-      case 'recall-fail': {
-        const id = t.dataset.id;
-        const item = state.recalls.find(x => x.id === id);
-        if(item){
-          item.stage = 0;
-          item.nextDate = addDays(todayStr(), INTERVALS[0]);
-          toast('没记住，明天再来一次');
-          save();
-          $('#panel-recall').innerHTML = renderRecall();
-        }
-        break;
-      }
-
-      case 'save-review': {
-        const type = t.dataset.type;
-        let dictKey = '';
-        let title = '';
-
-        if (type === 'daily') {
-          dictKey = curDate;
-          title = `日复盘 ${curDate}`;
-        } else if (type === 'weekly') {
-          dictKey = curReviewWeek;
-          title = `周复盘 ${curReviewWeek} 起`;
-        } else if (type === 'monthly') {
-          dictKey = curReviewMonth;
-          title = `月复盘 ${curReviewMonth}`;
-        } else if (type === 'yearly') {
-          dictKey = curReviewYear;
-          title = `年复盘 ${curReviewYear}`;
-        }
-
-        if(!state.reviews[type][dictKey]) state.reviews[type][dictKey] = {};
-        const rv = state.reviews[type][dictKey];
-        rv.updatedAt = Date.now();
-        if(!rv.createdAt) rv.createdAt = Date.now();
-
-        let hasContent = false;
-        let recallText = `【${title}】\n`;
-
-        const panel = document.getElementById(`panel-review_${type}`);
-        const textareas = panel.querySelectorAll('textarea[data-review-key]');
-
-        textareas.forEach(ta => {
-          const key = ta.dataset.reviewKey;
-          const val = ta.value.trim();
-          rv[key] = val;
-          if(val) {
-            hasContent = true;
-            const label = ta.previousElementSibling ? ta.previousElementSibling.innerText.trim() : key;
-            recallText += `${label}：${val}\n`;
-          }
-        });
-
-        if(!hasContent) { toast('请至少填写一项内容'); break; }
-
-        addToRecall(recallText, title, type);
-
-        save();
-        renderAll();
-        toast('✅ 已保存复盘，并加入抗遗忘回顾队列');
-        break;
-      }
-
-      case 'edit-review-history': {
-        const type = t.dataset.type;
-        const key = t.dataset.key;
-        openReviewEditModal(type, key);
-        break;
-      }
-
-      case 'del-review-history': {
-        const type = t.dataset.type;
-        const key = t.dataset.key;
-        if(confirm('确定要删除这条复盘记录吗？')) {
-          delete state.reviews[type][key];
-          save();
-          renderAll();
-          toast('已删除');
-        }
-        break;
-      }
-
-      case 'save-edit-review-history': {
-        const type = t.dataset.type;
-        const key = t.dataset.key;
-
-        const rv = state.reviews[type][key];
-        let hasContent = false;
-        let recallText = `【${type}复盘 ${key} (修改)】\n`;
-
-        const textareas = document.querySelectorAll('#modalRoot textarea[data-edit-key]');
-        textareas.forEach(ta => {
-          const k = ta.dataset.editKey;
-          const val = ta.value.trim();
-          rv[k] = val;
-          if(val) {
-            hasContent = true;
-            const label = ta.previousElementSibling ? ta.previousElementSibling.innerText.trim() : k;
-            recallText += `${label}：${val}\n`;
-          }
-        });
-
-        if(!hasContent) { toast('请至少填写一项内容'); break; }
-
-        rv.updatedAt = Date.now();
-        addToRecall(recallText, `${type}复盘 ${key} (修改)`, type);
-
-        save();
-        closeModal();
-        renderAll();
-        toast('✅ 已保存修改，并重新加入抗遗忘回顾');
-        break;
-      }
-    }
-  });
-
-  document.addEventListener('change', e => {
-    const el = e.target;
-
-    if(el.matches('input[type=checkbox][data-id]')){
-      const day = getDay(curDate);
-      if(el.checked) day.checks[el.dataset.id] = true;
-      else delete day.checks[el.dataset.id];
-      save();
-      if(dailyFilter !== 'all'){
-        rerenderDailyPanel();
-      } else {
-        refreshDailyUI();
-      }
-      return;
-    }
-
-    if(el.id === 'dayPicker' || el.id === 'reviewDailyDate'){
-      setCurDate(el.value || todayStr());
-      return;
-    }
-
-    if(el.id === 'reviewWeeklyDate'){
-      curReviewWeek = getMonday(el.value || todayStr());
+    if(act === 'prev-review-week'){
+      curReviewWeek = addDays(curReviewWeek, -7);
       $('#panel-review_weekly').innerHTML = renderReviewWeekly();
       return;
     }
-
-    if(el.id === 'reviewMonthlyMonth'){
-      curReviewMonth = el.value || todayStr().slice(0,7);
+    if(act === 'next-review-week'){
+      curReviewWeek = addDays(curReviewWeek, 7);
+      $('#panel-review_weekly').innerHTML = renderReviewWeekly();
+      return;
+    }
+    if(act === 'review-week-this'){
+      curReviewWeek = getMonday(todayStr());
+      $('#panel-review_weekly').innerHTML = renderReviewWeekly();
+      return;
+    }
+    if(act === 'save-review-weekly'){ window.saveReviewWeekly(); return; }
+    if(act === 'clear-review-weekly'){
+      ['#rv_weekly_progress','#rv_weekly_good','#rv_weekly_bad','#rv_weekly_next'].forEach(id => {
+        const el = $(id); if(el) el.value = '';
+      });
+      return;
+    }
+    if(act === 'load-review-weekly'){
+      curReviewWeek = btn.dataset.key;
+      $('#panel-review_weekly').innerHTML = renderReviewWeekly();
+      return;
+    }
+    if(act === 'del-review-weekly'){
+      const k = btn.dataset.key;
+      if(!confirm('删除该周复盘？')) return;
+      delete state.reviews.weekly[k];
+      save();
+      $('#panel-review_weekly').innerHTML = renderReviewWeekly();
+      toast('已删除');
+      return;
+    }
+    if(act === 'prev-review-month'){
+      const [y,m] = curReviewMonth.split('-').map(Number);
+      const d = new Date(y, m-2, 1);
+      curReviewMonth = `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
       $('#panel-review_monthly').innerHTML = renderReviewMonthly();
       return;
     }
-
-    if(el.id === 'reviewYearlyYear'){
-      curReviewYear = el.value || String(new Date().getFullYear());
+    if(act === 'next-review-month'){
+      const [y,m] = curReviewMonth.split('-').map(Number);
+      const d = new Date(y, m, 1);
+      curReviewMonth = `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
+      $('#panel-review_monthly').innerHTML = renderReviewMonthly();
+      return;
+    }
+    if(act === 'review-month-this'){
+      curReviewMonth = todayStr().slice(0,7);
+      $('#panel-review_monthly').innerHTML = renderReviewMonthly();
+      return;
+    }
+    if(act === 'save-review-monthly'){ window.saveReviewMonthly(); return; }
+    if(act === 'clear-review-monthly'){
+      ['#rv_monthly_progress','#rv_monthly_effect','#rv_monthly_next'].forEach(id => {
+        const el = $(id); if(el) el.value = '';
+      });
+      return;
+    }
+    if(act === 'load-review-monthly'){
+      curReviewMonth = btn.dataset.key;
+      $('#panel-review_monthly').innerHTML = renderReviewMonthly();
+      return;
+    }
+    if(act === 'del-review-monthly'){
+      const k = btn.dataset.key;
+      if(!confirm('删除该月复盘？')) return;
+      delete state.reviews.monthly[k];
+      save();
+      $('#panel-review_monthly').innerHTML = renderReviewMonthly();
+      toast('已删除');
+      return;
+    }
+    if(act === 'prev-review-year'){
+      curReviewYear = String(Number(curReviewYear) - 1);
       $('#panel-review_yearly').innerHTML = renderReviewYearly();
       return;
     }
-
-    if(el.id === 'importFile'){
-      importFile(el);
+    if(act === 'next-review-year'){
+      curReviewYear = String(Number(curReviewYear) + 1);
+      $('#panel-review_yearly').innerHTML = renderReviewYearly();
       return;
     }
-  });
-
-  // 回车直接提交新建/编辑事务（标题框）
-  document.addEventListener('keydown', e => {
-    if(e.key === 'Enter' && e.target && e.target.id === 'newTaskTitle'){
-      const btn = document.querySelector('#modalRoot [data-act="save-new-task"], #modalRoot [data-act="update-task"]');
-      if(btn) btn.click();
+    if(act === 'review-year-this'){
+      curReviewYear = String(new Date().getFullYear());
+      $('#panel-review_yearly').innerHTML = renderReviewYearly();
+      return;
     }
-  });
-}
-
-/* =========================================================
-   导入 / 导出 / 清空
-   ========================================================= */
-function exportData(){
-  try{
-    const data = JSON.stringify(state, null, 2);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([data], { type:'application/json' }));
-    a.download = `自我提升打卡备份_${todayStr()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    toast('已导出备份');
-  }catch(err){
-    alert('导出失败：' + err.message);
-  }
-}
-
-function importFile(input){
-  const file = input.files && input.files[0];
-  if(!file) return;
-  const reader = new FileReader();
-  reader.onload = ev => {
-    try{
-      const data = JSON.parse(ev.target.result);
-      if(!data || typeof data !== 'object') throw new Error('格式不正确');
-      if(!confirm('导入会覆盖当前全部数据，确定继续吗？')) return;
-      state = {
-        days: (data.days && typeof data.days === 'object') ? data.days : {},
-        collapsed: (data.collapsed && typeof data.collapsed === 'object') ? data.collapsed : {},
-        recalls: Array.isArray(data.recalls) ? data.recalls : [],
-        customTasks: Array.isArray(data.customTasks) ? data.customTasks : [],
-        customSections: Array.isArray(data.customSections) ? data.customSections : [],
-        reviews: (data.reviews && typeof data.reviews === 'object') ? data.reviews : { daily:{}, weekly:{}, monthly:{}, yearly:{} }
-      };
-
-      state.recalls.forEach(item => {
-        if(!item.type) item.type = 'daily';
+    if(act === 'save-review-yearly'){ window.saveReviewYearly(); return; }
+    if(act === 'clear-review-yearly'){
+      ['#rv_yearly_summary','#rv_yearly_harvest','#rv_yearly_regret','#rv_yearly_plan'].forEach(id => {
+        const el = $(id); if(el) el.value = '';
       });
-      ['daily','weekly','monthly','yearly'].forEach(k => {
-        if(!state.reviews[k] || typeof state.reviews[k] !== 'object') state.reviews[k] = {};
-      });
+      return;
+    }
+    if(act === 'load-review-yearly'){
+      curReviewYear = btn.dataset.key;
+      $('#panel-review_yearly').innerHTML = renderReviewYearly();
+      return;
+    }
+    if(act === 'del-review-yearly'){
+      const k = btn.dataset.key;
+      if(!confirm('删除该年复盘？')) return;
+      delete state.reviews.yearly[k];
+      save();
+      $('#panel-review_yearly').innerHTML = renderReviewYearly();
+      toast('已删除');
+      return;
+    }
 
+    /* 我的 */
+    if(act === 'export-data'){
+      const blob = new Blob([JSON.stringify(state, null, 2)], {type: 'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `self_improve_${todayStr()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('已导出');
+      return;
+    }
+    if(act === 'import-data'){
+      const f = $('#importFile');
+      if(f) f.click();
+      return;
+    }
+    if(act === 'clear-data'){
+      if(!confirm('确定清空所有数据？不可恢复。')) return;
+      state = emptyState();
       save();
       rebuildCatalog();
-      renderAll();
-      toast('导入成功');
-    }catch(err){
-      alert('文件格式错误，导入失败');
+      rebuildGrowthCatalog();
+      renderCurrentTab();
+      toast('已清空');
+      return;
     }
-  };
-  reader.readAsText(file);
-  input.value = '';
-}
 
-function clearAll(){
-  const input = prompt('此操作会删除全部数据且不可撤销。\n请输入「清空全部数据」以确认：');
-  if(input !== '清空全部数据') return;
-  state = emptyState();
-  save();
-  rebuildCatalog();
-  renderAll();
-  toast('已清空全部数据');
-}
+    return;
+  }
+
+  /* 2. 抗遗忘筛选芯片 */
+  const rf = e.target.closest('[data-rf]');
+  if(rf){
+    recallFilter = rf.dataset.rf;
+    if(curTab === 'recall') $('#panel-recall').innerHTML = renderRecall();
+    return;
+  }
+
+  /* 3. 折叠组 */
+  const sh = e.target.closest('[data-sec-head]');
+  if(sh){
+    const id = sh.dataset.secHead;
+    state.collapsed[id] = !state.collapsed[id];
+    save();
+    const blk = document.getElementById('sec-' + id);
+    if(blk) blk.classList.toggle('collapsed', !!state.collapsed[id]);
+    return;
+  }
+  const gsh = e.target.closest('[data-gsec-head]');
+  if(gsh){
+    const id = gsh.dataset.gsecHead;
+    state.growthCollapsed[id] = !state.growthCollapsed[id];
+    save();
+    const blk = document.getElementById('gsec-' + id);
+    if(blk) blk.classList.toggle('collapsed', !!state.growthCollapsed[id]);
+    return;
+  }
+  const lwh = e.target.closest('.log-week-head');
+  if(lwh){
+    const grp = lwh.closest('.log-week-group');
+    if(grp) grp.classList.toggle('open');
+    return;
+  }
+});
 
 /* =========================================================
-   初始化
+   事件：change
    ========================================================= */
-(function init(){
-  const now = new Date();
-  $('#todayLabel').textContent =
-    `${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日 · 星期${WEEK_CN[now.getDay()]}`;
+document.addEventListener('change', e => {
+  /* 每日打卡 checkbox */
+  const cb = e.target.closest('input[type=checkbox][data-id]');
+  if(cb){
+    const id = cb.dataset.id;
+    const day = getDay(curDate);
+    if(cb.checked) day.checks[id] = true;
+    else delete day.checks[id];
+    save();
+    refreshDailyUI();
+    return;
+  }
 
-  try{
-    if(localStorage.getItem(SIDEBAR_KEY) === '1') $('#sidebar').classList.add('collapsed');
-  }catch(e){}
+  /* 成长清单 checkbox */
+  const gcb = e.target.closest('input[type=checkbox][data-growth-id]');
+  if(gcb){
+    const id = gcb.dataset.growthId;
+    const day = growthDay(curGrowthDate);
+    if(gcb.checked) day[id] = true;
+    else delete day[id];
+    save();
+    refreshGrowthUI();
+    return;
+  }
 
+  /* 每日打卡日期选择 */
+  const dp = e.target.closest('#dayPicker');
+  if(dp){
+    curDate = dp.value || todayStr();
+    rerenderDailyPanel();
+    return;
+  }
+
+  /* 日复盘日期选择 */
+  const rdp = e.target.closest('#reviewDayPicker');
+  if(rdp){
+    curDate = rdp.value || todayStr();
+    $('#panel-review_daily').innerHTML = renderReviewDaily();
+    return;
+  }
+
+  /* 成长清单日期选择 */
+  const gdp = e.target.closest('#growthDayPicker');
+  if(gdp){
+    curGrowthDate = gdp.value || todayStr();
+    rerenderGrowthPanel();
+    return;
+  }
+
+  /* 周复盘日期选择 */
+  const rwp = e.target.closest('#reviewWeekPicker');
+  if(rwp){
+    curReviewWeek = getMonday(rwp.value || todayStr());
+    $('#panel-review_weekly').innerHTML = renderReviewWeekly();
+    return;
+  }
+
+  /* 月复盘月份选择 */
+  const rmp = e.target.closest('#reviewMonthPicker');
+  if(rmp){
+    curReviewMonth = rmp.value || todayStr().slice(0,7);
+    $('#panel-review_monthly').innerHTML = renderReviewMonthly();
+    return;
+  }
+
+  /* 年复盘年份选择 */
+  const ryp = e.target.closest('#reviewYearPicker');
+  if(ryp){
+    curReviewYear = String(ryp.value || new Date().getFullYear());
+    $('#panel-review_yearly').innerHTML = renderReviewYearly();
+    return;
+  }
+
+  /* 导入文件 */
+  const imp = e.target.closest('#importFile');
+  if(imp){
+    const file = imp.files && imp.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try{
+        const data = JSON.parse(reader.result);
+        if(!data || typeof data !== 'object') throw new Error('bad');
+        state = Object.assign(emptyState(), data);
+        if(!state.growthDays || typeof state.growthDays !== 'object') state.growthDays = {};
+        if(!state.reviews || typeof state.reviews !== 'object') state.reviews = { daily:{}, weekly:{}, monthly:{}, yearly:{} };
+        ['daily','weekly','monthly','yearly'].forEach(k => { if(!state.reviews[k] || typeof state.reviews[k] !== 'object') state.reviews[k] = {}; });
+        save();
+        rebuildCatalog();
+        rebuildGrowthCatalog();
+        renderCurrentTab();
+        toast('导入成功');
+      }catch(err){
+        toast('导入失败：文件格式不正确');
+      }
+    };
+    reader.readAsText(file);
+    imp.value = '';
+    return;
+  }
+});
+
+/* =========================================================
+   侧栏 / 番茄钟 / 初始化
+   ========================================================= */
+function updateTodayLabel(){
+  const d = new Date();
+  const el = $('#todayLabel');
+  if(el) el.textContent = `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 星期${WEEK_CN[d.getDay()]}`;
+}
+
+function init(){
   rebuildCatalog();
-  setupEvents();
-  setupPomo();
-  renderAll();
-})();
+  rebuildGrowthCatalog();
+  updateTodayLabel();
+
+  /* 侧栏状态 */
+  if(localStorage.getItem(SIDEBAR_KEY) === '1'){
+    $('#sidebar').classList.add('collapsed');
+  }
+  $('#sidebarToggle').addEventListener('click', () => {
+    const sb = $('#sidebar');
+    sb.classList.toggle('collapsed');
+    localStorage.setItem(SIDEBAR_KEY, sb.classList.contains('collapsed') ? '1' : '0');
+  });
+  $('#mobileToggle').addEventListener('click', () => {
+    $('#sidebar').classList.toggle('collapsed');
+  });
+
+  /* 导航 */
+  $$('.nav-item').forEach(n => {
+    n.addEventListener('click', () => switchTab(n.dataset.tab));
+  });
+
+  /* 番茄钟 */
+  $('#pomoFab').addEventListener('click', () => {
+    $('#pomo').classList.toggle('open');
+    updatePomoUI();
+  });
+  $('#pomoClose').addEventListener('click', () => {
+    $('#pomo').classList.remove('open');
+  });
+  $('#pomoToggle').addEventListener('click', () => {
+    if(pomoRunning) pausePomo();
+    else startPomo();
+  });
+  $('#pomoReset').addEventListener('click', () => {
+    pausePomo();
+    pomoRemain = POMO_TOTAL;
+    updatePomoUI();
+  });
+
+  switchTab('overview');
+  updatePomoUI();
+}
+
+init();
 </script>
 </body>
 </html>
